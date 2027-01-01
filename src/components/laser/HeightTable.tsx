@@ -1,13 +1,14 @@
 'use client';
 // The heights of a lot, always open (owner 27-12-2026, 0179): one height, or before and after facing with what came off (laserRules heightCols). In µm; a
-// number up to 30 is read as mm. Next on the keyboard goes down the "after" column: a height that is known already is skipped.
+// number up to 30 is read as mm. Next on the keyboard goes down the "after" column: a height that is known already is skipped. Seed Remove and Slice are
+// typed block by block instead (BlockCards).
 import { useState } from 'react';
 import HoldPick from '@/components/HoldPick';
 import { PeCode } from '@/components/PeCode';
 import { focusNextField } from '@/lib/focus';
 import { type HoldTag, holdText } from '@/lib/hold';
 import { useNumKeys } from '@/lib/numkeys';
-import { beforeText, converted, has, kerf, type LotForm, type LotPiece, type LotRow, oneCol, parseUm, pieceName, rowOf, seedOff, slicesOf, slicing, tidyUm, umText } from '@/lib/laserLot';
+import { beforeText, has, type LotForm, type LotPiece, type LotRow, oneCol, parseUm, pieceName, rowOf, tidyUm, umText } from '@/lib/laserLot';
 import type { LaserJob } from '@/lib/laser';
 import { aimsOf, POST, PRE, SEED_REMOVE, SLICE } from '@/lib/laserRules';
 
@@ -15,12 +16,13 @@ type J = Pick<LaserJob, 'processes' | 'slices_per' | 'target_um' | 'sr_target_um
 const PAIR = ['Sr #', `${PRE} µm`, `${POST} µm`, 'Loss']; const hint = (um: number | null | undefined) => (um ? String(um) : undefined);
 export const clean = (t: string) => t.replace(',', '.').replace(/[^0-9.]/g, '');
 /** one height in µm. `known`: it was filled in, so Next passes it by */
-export function UmBox({ value, onChange, label, known, bad, placeholder, col, tidy = tidyUm }: { value: string; onChange: (v: string) => void; label: string; known?: boolean; bad?: boolean; placeholder?: string; /** Next stays in this column */ col?: string; tidy?: (t: string) => string }) {
+export function UmBox({ value, onChange, label, known, bad, placeholder, col, tidy = tidyUm, slot }: { value: string; onChange: (v: string) => void; label: string; known?: boolean; bad?: boolean; placeholder?: string; /** Next stays in this column */ col?: string; tidy?: (t: string) => string;
+  /** which box of which card (BlockCards): dashed while empty, so nobody takes it for a number */ slot?: string }) {
   const nk = useNumKeys(); const [typed, setTyped] = useState(false);
-  return <input {...nk} value={value} aria-label={label} aria-invalid={bad || undefined} placeholder={placeholder} data-col={col} enterKeyHint="next" tabIndex={known && !typed ? -1 : undefined}
+  return <input {...nk} value={value} aria-label={label} aria-invalid={bad || undefined} placeholder={placeholder} data-col={col} data-slot={slot} enterKeyHint="next" tabIndex={known && !typed ? -1 : undefined}
     onChange={(e) => { setTyped(true); onChange(clean(e.target.value)); }} onBlur={() => { setTyped(false); const t = tidy(value); if (t !== value) onChange(t); }}
     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); focusNextField(e.currentTarget); } }}
-    className={`h-12 w-full min-w-0 rounded-lg border bg-white px-2 text-right text-lg tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-slate-900 ${bad ? 'border-red-500' : 'border-slate-300'}`} />;
+    className={`h-12 w-full min-w-0 rounded-lg border bg-white px-2 text-right text-lg tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-slate-900 ${slot ? (value ? `font-bold ${bad ? 'border-2 border-red-500' : 'border-slate-500'}` : 'border-2 border-dashed border-slate-400 !bg-slate-500/5') : bad ? 'border-red-500' : 'border-slate-300'}`} />;
 }
 export const GRID = 'grid grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem] items-center gap-1.5';
 const ONE = 'grid grid-cols-[2.75rem_minmax(0,1fr)_3.25rem] items-center gap-1.5';
@@ -30,7 +32,7 @@ export const Off = ({ b, a }: { b: number | null; a: number | null }) => <span c
 const link = 'press min-h-11 px-1 text-sm font-semibold text-slate-900 underline';
 
 /** what can be said about one piece: held, its own ct, not cut */
-function RowMore({ job, p, r, set, close }: { job: J; p: LotPiece; r: LotRow; set: (v: Partial<LotRow>) => void; close: () => void }) {
+export function RowMore({ job, p, r, set, close }: { job: J; p: LotPiece; r: LotRow; set: (v: Partial<LotRow>) => void; close: () => void }) {
   const [tag, setTag] = useState<HoldTag | null>(null); const [why, setWhy] = useState(''); const nk = useNumKeys(); const n = pieceName(p); const cuts = has(job, SLICE) || (has(job, SEED_REMOVE) && p.seed);
   return (
     <div className="space-y-2 rounded-xl bg-slate-500/5 p-3" role="group" aria-label={`${n}: more`}>
@@ -43,54 +45,28 @@ function RowMore({ job, p, r, set, close }: { job: J; p: LotPiece; r: LotRow; se
       <button type="button" className={link} onClick={close}>Close</button>
     </div>);
 }
-const Sr = ({ p, open, onClick, held }: { p: LotPiece; open: boolean; onClick: () => void; held: boolean }) => (
+export const Sr = ({ p, open, onClick, held }: { p: LotPiece; open: boolean; onClick: () => void; held: boolean }) => (
   <button type="button" onClick={onClick} aria-expanded={open} aria-label={`${pieceName(p)}: hold or more`} className={`press h-12 w-11 rounded-lg text-sm font-bold tabular-nums ${held ? 'bg-red-600 text-white' : 'bg-slate-500/10 text-slate-900'}`}>{p.sr}</button>);
 
 /** the pieces themselves (blocks, or loose seeds that are only faced) */
 export function PieceTable({ job, f, list, set }: { job: J; f: LotForm; list: LotPiece[]; set: (key: string, v: Partial<LotRow>) => void }) {
-  const [open, setOpen] = useState<string | null>(null); const nk = useNumKeys(); const one = oneCol(job); const cuts = has(job, SLICE); const face = cuts ? null : aimsOf(job).face;
+  const [open, setOpen] = useState<string | null>(null); const nk = useNumKeys(); const one = oneCol(job); const face = aimsOf(job).face;
   return (
-    <div className="space-y-1.5" role="group" aria-label={one ? 'Heights' : 'Heights before and after facing'}>
-      <HeadRow cols={one ? ['Sr #', 'Height (µm)', ''] : cuts ? ['Sr #', 'Block µm', 'Slices / block left', 'Loss'] : PAIR} />
-      {list.map((p) => { const r = rowOf(f, p), n = pieceName(p); const bt = one ? '' : beforeText(job, p, r), b = parseUm(bt), a = parseUm(r.a); const gone = converted(job, p, r); const up = (v: Partial<LotRow>) => set(p.key, v);
+    <div data-keep-kb className="space-y-1.5" role="group" aria-label={one ? 'Heights' : 'Heights before and after facing'}>
+      <HeadRow cols={one ? ['Sr #', 'Height (µm)', ''] : PAIR} />
+      {list.map((p) => { const r = rowOf(f, p), n = pieceName(p); const bt = one ? '' : beforeText(job, p, r), b = parseUm(bt), a = parseUm(r.a); const up = (v: Partial<LotRow>) => set(p.key, v);
         return <div key={p.key} className="space-y-1">
           {!p.inBatch && p.no && <p className="text-sm"><PeCode no={p.no} /></p>}
           <div className={one ? ONE : GRID}>
             <Sr p={p} open={open === p.key} held={!!r.hold} onClick={() => setOpen(open === p.key ? null : p.key)} />
-            {!one && <UmBox label={`${n} ${cuts ? 'height before slicing' : `${PRE.toLowerCase()} height`} (µm)`} value={bt} known={r.b === undefined && !!bt} placeholder={umText(p.before) || undefined} onChange={(v) => up({ b: v })} />}
+            {!one && <UmBox label={`${n} ${PRE.toLowerCase()} height (µm)`} value={bt} known={r.b === undefined && !!bt} placeholder={umText(p.before) || undefined} onChange={(v) => up({ b: v })} />}
             {r.hold ? <input {...nk} value={r.w ?? ''} aria-label={`${n} ct (held)`} placeholder="its ct" onChange={(e) => up({ w: clean(e.target.value) })} className="h-12 w-full min-w-0 rounded-lg border border-red-500 bg-white px-2 text-right text-lg tabular-nums" />
-              : gone ? <span className="text-right text-sm font-medium text-teal-800">→ {slicesOf(job, r).length} seed{slicesOf(job, r).length === 1 ? '' : 's'}</span>
-              : <UmBox label={`${n} ${one ? 'height' : cuts && !r.uncut ? 'height of the block left' : `${POST.toLowerCase()} height`} (µm)`} value={r.a ?? ''} placeholder={one ? umText(p.before) || undefined : hint(face)} bad={a != null && b != null && a > b} onChange={(v) => up({ a: v })} />}
-            {r.hold ? <span className="text-right text-xs font-bold text-red-700">HOLD</span> : gone || one || slicing(job, p, r) ? <span /> : <Off b={b} a={a} />}
+              : <UmBox label={`${n} ${one ? 'height' : `${POST.toLowerCase()} height`} (µm)`} value={r.a ?? ''} placeholder={one ? umText(p.before) || undefined : hint(face)} bad={a != null && b != null && a > b} onChange={(v) => up({ a: v })} />}
+            {r.hold ? <span className="text-right text-xs font-bold text-red-700">HOLD</span> : one ? <span /> : <Off b={b} a={a} />}
           </div>
           {r.hold && <p className="text-xs text-red-700">{r.hold} · weigh it on its own</p>}
           {!r.hold && r.w && <p className="text-right text-xs tabular-nums text-slate-600">{r.w} ct on its own</p>}
           {open === p.key && <RowMore job={job} p={p} r={r} set={up} close={() => setOpen(null)} />}
-        </div>; })}
-    </div>);
-}
-/** the seeds that come off or out of the blocks: one line per seed, the slices of a block together */
-export function SeedTable({ job, f, list, set }: { job: J; f: LotForm; list: LotPiece[]; set: (key: string, v: Partial<LotRow>) => void }) {
-  const aim = aimsOf(job);
-  return (
-    <div className="space-y-1.5" role="group" aria-label="Seed heights before and after facing">
-      <HeadRow cols={PAIR} />
-      {list.filter((p) => !rowOf(f, p).hold).map((p) => { const r = rowOf(f, p), n = pieceName(p); const up = (v: Partial<LotRow>) => set(p.key, v); const sl = slicesOf(job, r); const at = (k: number, v: object) => up({ slices: sl.map((s, x) => (x === k ? { ...s, ...v } : s)) }); const k = kerf(job, p, r); const cut = slicing(job, p, r);
-        if (!cut && !seedOff(job, p, r)) return null; const sb = r.seed?.b ?? '';
-        return <div key={p.key} className={cut ? 'space-y-1.5 rounded-xl border border-slate-200 p-2' : ''}>
-          {cut && <p className="flex items-baseline justify-between gap-2 text-sm"><b>{n}{k.of ? ` · ${k.of} µm` : ''}</b><span className={`text-right tabular-nums ${k.left != null && k.left < 0 ? 'font-bold text-red-700' : 'text-slate-600'}`} aria-live="polite">{k.used ? `${k.used} of ${k.of ?? '?'} µm used${k.left != null ? (k.left < 0 ? ` · ${-k.left} too much` : ` · ${k.left} kerf`) : ''}` : 'Kerf: —'}</span></p>}
-          {seedOff(job, p, r) && <div className={GRID}><span className="text-sm font-bold tabular-nums">{cut ? 'Seed' : p.sr}</span>
-            <UmBox label={`Seed of ${n.toLowerCase()} ${PRE.toLowerCase()} height (µm)`} value={sb} placeholder={umText(p.seedBefore) || undefined} onChange={(v) => up({ seed: { ...r.seed, b: v } })} />
-            <UmBox label={`Seed of ${n.toLowerCase()} ${POST.toLowerCase()} height (µm)`} value={r.seed?.a ?? ''} placeholder={hint(aim.seed)} onChange={(v) => up({ seed: { ...r.seed, a: v } })} />
-            <Off b={parseUm(sb)} a={parseUm(r.seed?.a)} /></div>}
-          {cut && <>{sl.map((s, x) => <div key={x} className={GRID}><span className="text-sm tabular-nums">{p.sr}.{x + 1}</span>
-              <UmBox label={`${n}, slice ${x + 1} ${PRE.toLowerCase()} height (µm)`} value={s.b ?? ''} onChange={(v) => at(x, { b: v })} />
-              <UmBox label={`${n}, slice ${x + 1} ${POST.toLowerCase()} height (µm)`} value={s.a ?? ''} placeholder={hint(aim.face)} onChange={(v) => at(x, { a: v })} />
-              <Off b={parseUm(s.b)} a={parseUm(s.a)} /></div>)}
-            <div className="flex flex-wrap items-center justify-between gap-x-3">
-              <label className="flex min-h-11 items-center gap-2 text-sm font-medium"><input type="checkbox" className="h-6 w-6" checked={!!r.remains} onChange={(e) => up({ remains: e.target.checked || undefined })} />Main block remains</label>
-              <span className="flex items-center gap-1 text-sm"><span className="mr-1 font-medium">Slices achieved</span><button type="button" aria-label={`${n}: one slice less`} disabled={sl.length < 2} onClick={() => up({ slices: sl.slice(0, -1) })} className="press h-11 w-11 rounded-xl text-lg ring-1 ring-inset ring-slate-300 disabled:opacity-40">−</button>
-                <b className="min-w-8 text-center tabular-nums" aria-label={`${n}: slices achieved`}>{sl.length}{aim.slices ? <span className="font-normal text-slate-600"> of {aim.slices}</span> : null}</b><button type="button" aria-label={`${n}: one slice more`} onClick={() => up({ slices: [...sl, {}] })} className="press h-11 w-11 rounded-xl text-lg ring-1 ring-inset ring-slate-300">+</button></span></div></>}
         </div>; })}
     </div>);
 }

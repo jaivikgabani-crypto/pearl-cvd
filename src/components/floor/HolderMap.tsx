@@ -29,16 +29,16 @@ export default function HolderMap({ m, ui }: { m: Machine; ui?: [HolderUi, (u: H
   const b = m.batch; if (!b?.cells?.length) return null;
   const may = !!person && !isOwner(person, boot) && (person.role === 'supervisor' || isPlainAdmin(person, boot));
   const cyc = m.cycle; const states = pieceStates(cyc); const loose = unplaced(cyc);
-  const { cells, size, D, known } = placeCells(b.cells, b);
+  const { cells, size, D, known } = placeCells(b.cells ?? [], b);
   const h = (c: Cell) => cyc?.start_heights?.[String(c.cell_no)] ?? b.now_heights?.[String(c.cell_no)] ?? c.start_height;
-  const st = (c: Cell) => (c.id ? states.get(c.id) : undefined); const bad = b.cells.filter((c) => st(c)?.now.length);
+  const st = (c: Cell) => (c.id ? states.get(c.id) : undefined); const bad = (b.cells ?? []).filter((c) => st(c)?.now.length);
   const cur = cells.find((c) => String(c.id ?? c.cell_no) === pick);
   if (fixing && may) return <CorrectLayout m={m} b={b} states={states} done={() => setFixing(false)} />;
   return (
-    <Section title={`Holder · ${b.cells.length} pcs`}>
+    <Section title={`Holder · ${(b.cells ?? []).length} pcs`}>
       <div className="surface space-y-3 rounded-2xl p-3" aria-label="Holder layout">
         <p className="text-sm">{!cyc ? <span className="text-slate-600">The pieces of this batch, on their places.</span>
-          : bad.length ? <><b className="text-slate-900">{bad.length} of {b.cells.length} pieces have a defect</b> <span className="text-slate-600">· tap one to see it</span></>
+          : bad.length ? <><b className="text-slate-900">{bad.length} of {(b.cells ?? []).length} pieces have a defect</b> <span className="text-slate-600">· tap one to see it</span></>
             : <span className="text-emerald-800">No defect on any piece in this cycle.</span>}</p>
         <HolderGrid D={D} known={known} size={size} label="Holder map" className="mx-auto w-full max-w-[420px] lg:max-w-[520px]" onTap={(c) => { const x = cells.find((k) => k.row === c.row && k.col === c.col)!; const k = String(x.id ?? x.cell_no); setPick(pick === k ? null : k); }}
           cells={cells.map((c) => { const s = st(c); return { row: c.row, col: c.col, x: c.x, y: c.y, no: c.cell_no, main: mm(h(c)), sub: Number(c.start_length) > 0 ? `${Number(c.start_length)}×${Number(c.start_width)}` : null, ...look(s), sel: c === cur,
@@ -102,15 +102,15 @@ function CorrectLayout({ m, b, states, done }: { m: Machine; b: Batch; states: M
   // a batch with no holder Ø, or one that cannot be (0 mm, 5 mm), gets it here: from its top moly, the chamber load, or picked (audit P0, PE04)
   const size0 = Number(b.layout?.size) || Number(b.seed_size) || 0; const saved = holderMm(b.holder_size, size0); const { floor } = useFloor();
   const [typed, setTyped] = useState(() => { const d = holderMm(guessHolder(m, b, floor?.molies ?? []), size0); return d ? String(Math.round(d)) : ''; });
-  const D = saved ?? holderMm(Math.round(Number(typed)), size0) ?? Math.ceil(placeCells(b.cells, b).D);
-  const [from] = useState(() => { const { cells, size } = placeCells(b.cells, b); const rows = b.layout?.rows?.length ? b.layout.rows : rowsOf(cells);
+  const D = saved ?? holderMm(Math.round(Number(typed)), size0) ?? Math.ceil(placeCells(b.cells ?? [], b).D);
+  const [from] = useState(() => { const { cells, size } = placeCells(b.cells ?? [], b); const rows = b.layout?.rows?.length ? b.layout.rows : rowsOf(cells);
     // an old batch has only row and order: its rows are drawn centred, then set right here
     const order = [...new Set(cells.map((c) => c.row))].sort((x, y) => x - y);
     const list: P[] = b.layout?.rows?.length ? cells : order.flatMap((r, i) => { const s = rowSlots(rows, size).filter((x) => x.row === i + 1); return cells.filter((c) => c.row === r).sort((x, y) => x.col - y.col).map((c, k) => ({ ...c, ...s[k] })); });
     const used = new Set(list.map((c) => slotKey(c, rows)));
     return { cells: list, layout: { rows, size, off: rowSlots(rows, size).map((s) => slotKey(s, rows)).filter((k) => !used.has(k)) } as Layout }; });
   const [cells, setCells] = useState<P[]>(from.cells); const [layout, setLayout] = useState<Layout>(from.layout); const [undo, setUndo] = useState<{ layout: Layout; cells: P[] } | null>(null); const [err, setErr] = useState<string | null>(null);
-  const { slots, placed, overflow } = fillHolder(cells, layout); const wasNo = new Map(b.cells.map((c) => [c.id, c.cell_no])); const renum = placed.filter((c) => wasNo.get(c.id) !== c.cell_no);
+  const { slots, placed, overflow } = fillHolder(cells, layout); const wasNo = new Map((b.cells ?? []).map((c) => [c.id, c.cell_no])); const renum = placed.filter((c) => wasNo.get(c.id) !== c.cell_no);
   const save = () => {
     setErr(null); const mm = Math.round(Number(typed));
     if (!saved && !holderMm(mm, layout.size)) return setErr(`Enter the holder Ø: the top moly's Ø in mm, more than ${layout.size} and up to 200.`);

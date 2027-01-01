@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import HeightEntry from './floor/HeightEntry';
 import { fromLocalInput, toLocalInput } from './floor/time';
 import Num from './Num';
+import ResultBy from './ResultBy';
 import Sheet from './ui/Sheet';
 import { usePinGate } from './SignOff';
 import { FinalDecide } from './FinalApproval';
@@ -25,9 +26,10 @@ export function ResultState({ c, cells, ver, onSaved }: { c: EditableCycle; cell
     {(as || c.is_final) && <p className="flex flex-wrap items-center gap-1.5 text-sm">
       {as && <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-slate-900">Ended as: <b>{as}</b></span>}
       {c.is_final && <span className="rounded-lg bg-violet-500/10 px-2.5 py-1 font-semibold text-violet-800">Final</span>}</p>}
+    {c.status === 'completed' && <ResultBy cycleId={c.cycle_id} />}
     {c.final_pending && <div className="rounded-xl bg-amber-400/15 p-3 text-sm text-amber-900"><p><b>Final waits for the Admin</b> · marked by {c.final_pending.by ?? '—'} · {when(c.final_pending.at)}</p>
       <FinalDecide cycleId={c.cycle_id} avg={avgOf(editForm(c, cells, String).heights)} cycleNo={c.cycle_no} onDone={onSaved} /></div>}
-    {(c.edits ?? []).map((e) => <p key={e.id} className="text-sm text-violet-800"><b>Edited by Admin</b> · {e.reason}<span className="block text-xs text-slate-600">{[e.by, when(e.at), e.field].filter(Boolean).join(' · ')}</span></p>)}
+    {(c.edits ?? []).map((e) => <p key={e.id} className="text-sm text-violet-800"><b>Edited by {e.by ?? 'Admin'}</b> · {e.reason}<span className="block text-xs text-slate-600">{[when(e.at), e.field].filter(Boolean).join(' · ')}</span></p>)}
     {may && <button type="button" onClick={() => setOpen(true)} className="press min-h-11 rounded-xl bg-white px-4 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300 print:hidden">Edit result (Admin)</button>}
     {open && <EditSheet c={c} cells={cells} ver={ver} close={() => setOpen(false)} saved={() => { setOpen(false); onSaved(); }} />}
   </div>;

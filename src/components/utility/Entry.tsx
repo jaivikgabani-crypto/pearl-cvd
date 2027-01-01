@@ -52,7 +52,7 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
     const ch = v[f.key] !== start[f.key];
     if (f.type === 'number' || f.type === 'pair') {
       const i = padOrder.indexOf(f.key); const nk = i >= 0 ? padOrder[i + 1] : undefined;
-      return <ValueTile key={f.key} ref={(el) => { refs.current[f.key] = el; }} label={f.label} unit={f.unit} value={v[f.key]} last={start[f.key]} text={f.type === 'pair'}
+      return <ValueTile key={f.key} ref={(el) => { refs.current[f.key] = el; }} label={f.label} unit={f.unit} value={v[f.key]} last={start[f.key]} text={f.type === 'pair'} signed={f.type === 'number' && !f.unit}
         lastField={!nk} onChange={(x) => setV((s) => ({ ...s, [f.key]: x }))} onEnter={() => (nk ? refs.current[nk]?.focus() : refs.current[f.key]?.blur())} />;
     }
     if (f.type === 'text') return (
@@ -62,7 +62,7 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
     return (
       <div key={f.key} className={`col-span-2 rounded-2xl border-2 bg-white p-3 shadow-sm sm:col-span-3 ${ch ? 'border-slate-900' : 'border-transparent'}`} role="group" aria-label={f.label}>
         <span className="mb-2 block text-sm font-medium text-slate-500">{f.label}</span>
-        <div className="flex flex-wrap gap-2">{opts.map((o) => (
+        <div data-keep-kb className="flex flex-wrap gap-2">{opts.map((o) => (
           <button key={o} onClick={() => setV((s) => ({ ...s, [f.key]: s[f.key] === o ? '' : o }))} aria-pressed={v[f.key] === o}
             className={`h-12 min-w-16 rounded-xl px-4 font-semibold ${v[f.key] === o ? (f.type === 'yesno' && o === 'YES' ? 'bg-red-600 text-white' : 'ui-picked') : 'bg-slate-100'}`}>{o}</button>))}</div>
       </div>);

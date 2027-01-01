@@ -79,7 +79,7 @@ export function pickSet(need: Need, cands: Cand[]): Cand[] {
     const score = (c: Cand): number => {
       if (out.includes(c) || !c.nos.some((x) => need.missing.includes(x))) return 0;
       const both = c.nos.filter((x) => have.has(x));   // a number that is there already: only right for a batch that was mixed from two
-      if (both.some((x) => need.have.includes(x) || !out.filter((p) => p.nos.includes(x)).every((p) => apart(p.cells, c.cells)))) return 0;
+      if (both.some((x) => need.have.includes(x) || !out.filter((p) => p.nos.includes(x)).every((p) => apart(p.cells ?? [], c.cells ?? [])))) return 0;
       if (out.some((p) => (Math.max(...c.nos) < Math.min(...p.nos) && t(c.start) > t(p.start)) || (Math.min(...c.nos) > Math.max(...p.nos) && t(c.start) < t(p.start)))) return 0;
       const next = Math.max(...c.nos) === lowest - 1; const same = of ? c.same / of : 0, line = of ? c.line / of : 0;
       const sure = same >= 0.3 || (line >= 0.8 && (next || c.by_name)) || (!need.seen && c.by_name && (!of || !c.pieces || Math.abs(c.pieces - of) <= Math.max(2, of * 0.3)));
@@ -108,14 +108,14 @@ export function preview(m: Match, picked: MatchCand[], name: (b: { batch_no: str
       rows.push({ no, c: x.c, from: x.from, twin: here.length > 1, step: b?.c.h_out && x.c.h_in ? round2(Number(x.c.h_in) - Number(b.c.h_out)) : null }); }
   }
   // 1 · the pieces
-  const cells = new Set(picked.flatMap((p) => p.cells)); const none = picked.filter((p) => !p.line);
+  const cells = new Set(picked.flatMap((p) => p.cells ?? [])); const none = picked.filter((p) => !p.line);
   if (picked.length) {
     if (!m.seen && !cells.size) checks.push({ k: 'pieces', tone: 'look', t: 'The pieces cannot be compared: they were registered again in this app. Compare the run name, dates and heights.' });
     else if (none.length) for (const p of none) checks.push({ k: 'pieces', tone: 'bad', t: `None of the ${of || ''} pieces was in ${name(p)}. They are known from another batch.`.replace('  ', ' ') });
     else checks.push({ k: 'pieces', tone: cells.size >= of * 0.9 ? 'ok' : 'look', t: cells.size >= of ? `All ${of} pieces are found there${picked.every((p) => p.same === p.line) ? '' : ', the same ones or what they were cut from'}.` : `${cells.size} of ${of} pieces are found there.` });
   }
   // 2 · a number that stands in two batches
-  for (const no of nos.filter(twin)) { const xs = all.filter((x) => x.c.no === no); const mixed = xs.every((x) => x.from) && xs.every((x, i) => xs.slice(i + 1).every((y) => apart(x.from!.cells, y.from!.cells)));
+  for (const no of nos.filter(twin)) { const xs = all.filter((x) => x.c.no === no); const mixed = xs.every((x) => x.from) && xs.every((x, i) => xs.slice(i + 1).every((y) => apart(x.from!.cells ?? [], y.from!.cells ?? [])));
     checks.push(mixed ? { k: `no${no}`, tone: 'info', t: `Cycle ${no} ran in ${xs.map((x) => name(x.from!)).join(' and ')}: their pieces were put together later.` } : { k: `no${no}`, tone: 'bad', t: `Cycle ${no} stands in ${xs.map((x) => (x.from ? name(x.from) : 'this batch')).join(' and in ')}.` }); }
   // 3 · the dates run like the numbers
   const seq = all.filter((x) => x.c.start); let wrong = 0;

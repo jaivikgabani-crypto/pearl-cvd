@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { backWhole, oddOnes, type PolishReturn, returnGroups, spread, spreadText } from '../src/lib/batchSources';
+import { avgText, backWhole, oddOnes, type PolishReturn, returnGroups, spread, spreadText } from '../src/lib/batchSources';
 import type { PieceRow, Pieces } from '../src/lib/floor';
 import type { Card } from '../src/lib/flow';
 
@@ -20,6 +20,7 @@ describe('heights', () => {
   it('normal, wide and unknown', () => {
     expect(spread([1.2, 1.4, null])).toMatchObject({ gap: 0.2, wide: false }); expect(spread([0.3, 1.2])!.wide).toBe(true); expect(spread([null, 0])).toBeNull();
     expect(spreadText(spread([1.2, 1.2]))).toBe('H 1.20 mm'); expect(spreadText(spread([1.2, 1.45]))).toBe('H 1.20–1.45 mm');
+    expect(avgText([4.04, 4.34, null])).toBe('Avg 4.19 mm (4.04–4.34)'); expect(avgText([1.2, 1.2])).toBe('Avg 1.20 mm'); expect(avgText([null, 0])).toBe('');
   });
   it('names the odd pieces, never the good ones', () => {
     const c = [1.2, 1.25, 1.3, 1.22, 2.1].map((start_height, i) => ({ start_height, i })); expect(oddOnes(c).map((x) => x.i)).toEqual([4]); expect(oddOnes(c.slice(0, 2))).toEqual([]);

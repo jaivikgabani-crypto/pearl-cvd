@@ -103,9 +103,9 @@ export function Busy({ children }: { children: ReactNode }) {
  *  saving: a disabled button with a ring keeps its colour (tokens.css), one without is hollow. */
 export function Swap({ on, busy, children }: { on: boolean; busy: ReactNode; children: ReactNode }) {
   return (
-    <span className="ui-swap">
+    <span className="ui-swap" aria-busy={on}>
       <span data-off={on}>{children}</span>
-      <span data-off={!on}>{on ? <Spinner size={18} current /> : <span aria-hidden className="w-[18px]" />}{busy}</span>
+      <span data-off={!on}>{on ? <Spinner size={18} current /> : <span aria-hidden className="w-[18px]" />}<span>{busy}</span></span>
     </span>);
 }
 export function Loading({ text = 'Loading…', hint, inline = false }: { text?: string; hint?: string; inline?: boolean }) {
@@ -151,7 +151,7 @@ export { default as FilterBar } from './FilterBar';
 export { default as StickyBar } from './StickyBar';
 
 /** Segmented switch for 2–5 views of the same data; a glass bubble slides to the chosen view. */
-export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, ReactNode][] }) {
+export function Tabs<T extends string>({ value, onChange, items, wrap }: { value: T; onChange: (v: T) => void; items: [T, ReactNode][]; /** more tabs than fit in a phone row: three to a row, none cut off */ wrap?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = box.current?.querySelector<HTMLElement>('[aria-selected="true"]'); const bx = box.current; if (!el || !bx) return;
@@ -162,9 +162,9 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
   // the white pill is the chosen tab's own background (plan 16-12-2026: a separate sliding pill lagged and sat beside the tab on
   // Desk and Admin when the tab sizes changed), so it is always exactly under the chosen tab
   return (
-    <div ref={box} className="relative flex gap-1 overflow-x-auto rounded-2xl bg-slate-900/[0.06] p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)] [scrollbar-width:none]" role="tablist">
+    <div ref={box} className={`relative gap-1 ${wrap ? 'grid grid-cols-3 sm:grid-cols-6' : 'flex overflow-x-auto'} rounded-2xl bg-slate-900/[0.06] p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)] [scrollbar-width:none]`} role="tablist">
       {items.map(([k, l]) => <button key={k} role="tab" aria-selected={value === k} onClick={() => onChange(k)}
-        className={`relative z-10 h-10 min-w-max flex-1 rounded-xl px-3 text-sm font-medium transition-[color,background-color,box-shadow] duration-200 ${value === k
+        className={`relative z-10 h-10 ${wrap ? 'min-w-0 truncate px-1' : 'min-w-max flex-1 px-3'} rounded-xl text-sm font-medium transition-[color,background-color,box-shadow] duration-200 ${value === k
           ? 'tab-bubble bg-white text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.12),0_4px_12px_-4px_rgba(15,23,42,0.12)]' : 'text-slate-600'}`}>{l}</button>)}
     </div>
   );

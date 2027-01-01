@@ -17,7 +17,7 @@ export default function Machines({ laser, open, waiting, load }: { laser: LaserD
   const jobRow = (j: LaserData['pending'][number]) => {
     const all = laser.job_machines?.[j.id]; const put = load(j);
     const left = j.inputs.filter((i) => i.status === 'pending');
-    return <LotCard key={j.id} onClick={open ? () => open(j.id) : undefined} lot={laserLot(j)} stats={laserStats(left, pcs)} task={jobTask(j, j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing')}
+    return <LotCard key={j.id} onClick={open ? () => open(j.id) : undefined} lot={laserLot(j)} stats={laserStats(left, pcs, left.length === j.inputs.length ? j.input_weight : null)} task={jobTask(j, j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing')}
       who={j.to} pills={all && all.length > 1 && <CardPill tone="calm">On {machineLabel(all)}</CardPill>} refNo={j.job_no}
       foot={put && <div className="px-4 pb-3"><Button kind="secondary" full onClick={put}>{all?.length ? 'Machines' : '+ Machine'}</Button></div>} />;
   };

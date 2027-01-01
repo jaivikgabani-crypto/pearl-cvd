@@ -29,6 +29,10 @@ import LotCard, { LotBanner, LotList } from '@/components/LotCard';
 import { ChocCard } from '@/components/StockCards';
 import LotTitle, { laserLot } from '@/components/LotTitle';
 import { Button, Empty, Loading, Page, Tabs } from '@/components/ui';
+import Find from '@/components/Find';
+import { batchText } from '@/lib/batchName';
+import { weigh } from '@/lib/facts';
+import { chocFind, findIn, jobFind, meanOf } from '@/lib/search';
 import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
 import StationScan from '@/components/StationScan';
@@ -51,6 +55,7 @@ function LaserInner() {
   // the list tab (Pending / Register / Loss report) comes back after opening a job and pressing Back (owner 14-12-2026)
   useEffect(() => { if (tab === 'pending' || tab === 'register' || tab === 'loss' || tab === 'history' || tab === 'machines') keep('laser.tab', tab); }, [tab]);
   const [jobId, setJobId] = useState<string | null>(sp.get('job')); const [hand, setHand] = useState<string | null>(null); const [scan, setScan] = useState<string | undefined>(); const [sent, setSent] = useState<Sent | null>(null);
+  const [find, setFind] = useState('');
   const [pre, setPre] = useState<string | null>(fromLink); const mayLoad = useMayLoad(); const [sheet, setSheet] = useState<string | null>(null);
   // ?batch=<no>&end=<iso> (asked right after ending a cycle): wait for that new chocolate to reach the server, then open Issue with it
   const forBatch = sp.get('batch'); const forEnd = sp.get('end');
@@ -95,6 +100,7 @@ function LaserInner() {
   const firstPkts = (packets ?? []).filter((b) => roleOf(b.in_box_no) === 'laser' && b.items.length > 0);
   const hold = laser.chocolates.filter((c) => inLaserBox(c[12], 'hold_laser') && !issuedIds.has(c[0])).length;
   const chocRow = (c: (typeof waiting)[number]) => <ChocCard key={c[0]} c={c} pcs={chocPcs} now={now} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} />;
+  // the Find box narrows the lists below, never the counts of the day
   const late = laser.pending.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours).length;
   const inOrder = [...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at));
   const at = inOrder.filter((j) => !handWait(j.id));
@@ -104,7 +110,7 @@ function LaserInner() {
   const jobRow = (j: LaserJob) => {
     const left = j.inputs.filter((i) => i.status === 'pending'); const hand = handWait(j.id);
     const choc = j.inputs.find((i) => i.piece_type === 'chocolate'); const go = can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined;
-    return <LotCard key={j.id} onClick={go} lot={laserLot(j)} stats={laserStats(left, chocPcs)} age={{ h: hoursSince(j.issued_at, now), limit: laser.alert_hours }} outside={j.outside} waiting={!!hand}
+    return <LotCard key={j.id} onClick={go} lot={laserLot(j)} stats={laserStats(left, chocPcs, left.length === j.inputs.length ? j.input_weight : null)} age={{ h: hoursSince(j.issued_at, now), limit: laser.alert_hours }} outside={j.outside} waiting={!!hand}
       lead={choc ? <ResultPeek still kind="chocolate" id={choc.piece_id} label={choc.code ?? 'Chocolate'} /> : undefined}
       // name = what is in the job (owner 23-12-2026); the LJ no. is only for paperwork, small at the end
       task={jobTask(j, OP[j.operation])} who={jobFor(j, laser.accepted?.[j.id])} pills={<JobWho job={j} laser={laser} hand={hand} />} refNo={j.job_no ?? 'New job (no. on sync)'}
@@ -118,22 +124,23 @@ function LaserInner() {
         jobs={laser.pending.map((j) => ({ id: j.id, no: j.job_no, pieces: j.inputs.filter((i) => i.status === 'pending').map((i) => ({ id: i.piece_id, no: i.piece_no, type: i.piece_type, code: i.code, machine: i.machine, run: i.run })) }))} />
       <Incoming compact noScan focus={hand} kinds={DEPT_KINDS.laser} />
       <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['machines', 'Machines'], ['history', 'History'], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
+      {tab === 'pending' && <Find value={find} onChange={setFind} />}
       {tab === 'pending' && isOwner(person, boot) && <OwnerEfficiency station="laser" />}
       {/* active jobs first (owner 20-12-2026): At the laser sits right under the tabs, the lists still to issue come after it */}
       {tab === 'pending' && <section aria-label="At the laser">
         <LotBanner on="work" title="At the laser" count={at.length} note="Issued and accepted, being worked on." />
         {at.some((j) => j.outside) && <div className="mb-2"><WhoChips value={who} onChange={setWho} /></div>}
-        {at.length === 0 ? <Empty>Nothing at the laser.</Empty> : <LotList cols>{at.filter((j) => whoKeeps(who, j.outside)).map(jobRow)}</LotList>}
+        {at.length === 0 ? <Empty>Nothing at the laser.</Empty> : <LotList cols>{findIn(find, at.filter((j) => whoKeeps(who, j.outside)), jobFind).map(jobRow)}</LotList>}
       </section>}
       {tab === 'pending' && toAccept.length > 0 && (
         <section aria-label="Waiting to accept">
           <LotBanner on="wait" title="Waiting to accept" count={toAccept.length} note="Issued, not accepted with a PIN yet." />
-          <LotList cols>{toAccept.map(jobRow)}</LotList>
+          <LotList cols>{findIn(find, toAccept, jobFind).map(jobRow)}</LotList>
         </section>)}
       {tab === 'pending' && (first.length > 0 || firstPkts.length > 0) && (
         <section aria-label={ROLE_NAME.laser}>
           <LotBanner on="wait" title={ROLE_NAME.laser} count={first.length + firstPkts.length} note={`Issue these first${hold ? `, before the ${hold} lot${hold === 1 ? '' : 's'} in ${ROLE_NAME.hold_laser}` : ''}.`} />
-          <LotList cols>{first.map(chocRow)}{firstPkts.map((b) => (
+          <LotList cols>{findIn(find, first, chocFind).map(chocRow)}{findIn(find, firstPkts, (b) => ({ texts: [b.box_no, b.name, ...b.items.flatMap((i) => [i.no, batchText(i.machine, i.run)])], pcs: b.items.length, ct: weigh(b.items).ct, h: [meanOf(b.items.map((i) => i.height))] })).map((b) => (
             <LotCard waiting key={b.id} kind="packet" title={<PeCode no={b.box_no} />} stats={listStats(b.items)} chips={[`${b.items.length} block${b.items.length === 1 ? '' : 's'}`, boxTitle({ box_no: '', role: 'laser' })]}
               refNo={`${b.name ? `${b.name} · ` : ''}scan the packet label to issue`}
               onClick={can('laser.issue') ? () => { setPre(null); setTab('issue'); } : undefined} action={can('laser.issue') ? 'Issue →' : undefined} />))}</LotList>
@@ -142,7 +149,7 @@ function LaserInner() {
       {tab === 'pending' && !op && waiting.length > 0 && (
         <section aria-label="Waiting for laser">
           <LotBanner on="wait" title="Waiting for laser, not in a box" count={waiting.length} />
-          <LotList cols>{waiting.map(chocRow)}</LotList>
+          <LotList cols>{findIn(find, waiting, chocFind).map(chocRow)}</LotList>
         </section>)}
       {tab === 'pending' && !op && older.length > 0 && (
         // no long list (owner 09-12-2026): only recently ended cycles are listed; older chocolates are issued by scanning their QR label or searching

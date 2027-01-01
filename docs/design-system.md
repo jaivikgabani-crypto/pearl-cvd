@@ -42,3 +42,6 @@ Nothing of ours floats above the phone keyboard: the field bar was removed in PR
 Phase 1 (PR 158): tokens, primitives, ShareTray, SignOff, PinPad, SavedAck, HoldPick.
 **Phase 2 (PR 159): complete.** Every sheet on `Sheet`, actions and chips monochrome, `Num` on `NumField`, the guard covers all of `src/components` and `src/app`.
 Not moved on purpose: the inputs inside the 32-row height and piece tables (their own keyboard wiring), and search boxes.
+
+## Vault box colours (owner 28-12-2026)
+By role, from `ROLE_COLOR` in `src/lib/boxRole.ts`, the only place: Hold for Laser blue · Laser Box amber · OK Box emerald · Rejection Box rose · Loading Box violet. A left strip on cards, a tinted icon badge and BOX-n pill (`BoxMark`), the same in pickers. Never colour a box by hand or by number.

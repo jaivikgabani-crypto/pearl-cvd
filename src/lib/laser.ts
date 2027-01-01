@@ -72,7 +72,7 @@ export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
       if (l.pending.some((j) => j.id === p.job_id)) continue;   // the snapshot already has it
       l.pending.push({ id: p.job_id, job_no: null, operation: p.operation, processes: p.processes ?? null, notes: p.notes ?? null, sr_target_um: p.sr_target_um ?? null, target_um: p.target_um ?? null, slices_per: p.slices_per ?? null, status: 'issued', issued_at: it.device_time, pending: true,
         to: l.operators.find((o) => o.id === p.person_id)?.name ?? l.parties.find((o) => o.id === p.party_id)?.name ?? '?', outside: !!p.party_id,
-        challan_no: p.challan_no ?? null, input_weight: p.pieces.reduce((s: number, x: { weight?: number }) => s + (x.weight ?? 0), 0),
+        challan_no: p.challan_no ?? null, input_weight: p.total_ct ?? p.pieces.reduce((s: number, x: { weight?: number }) => s + (x.weight ?? 0), 0),
         inputs: p.pieces.map((x: Record<string, unknown>) => ({ id: x.input_id as string, piece_type: x.piece_type, piece_id: x.piece_id, piece_no: x.piece_no,
           code: x.code ?? null, status: 'pending', weight: x.weight ?? null, length: x.length ?? null, width: x.width ?? null, height: x.height ?? null,
           has_seed: null, seed: null, batch_no: x.batch_no ?? null, cells: null })) });
@@ -132,7 +132,7 @@ export function useLaser() {
     const stop = poll(() => { void refreshLaser(); }, 60_000);
     return () => { listeners.delete(show); stop(); };
   }, []);
-  return { laser, issuedIds };
+  return { laser, issuedIds, /** read from the server, not only from this phone */ fresh: fetched };
 }
 
 /** Size band from height, preferring the 10/10 family (same rule as the server's band_for_height). */
@@ -153,7 +153,7 @@ export function parsePasted(text: string): { weight: string; length: string; wid
 }
 /** batches whose cycle ended in loose pieces in the last 30 days and that have not been to the laser or polish since: part of "Hold for laser" */
 export const looseResults = (batches: Batch[], now: number) => batches.filter((b) => b.cycles_done > 0 && !b.last_cycle?.is_final && b.last_cycle?.output === 'pieces' && (b.route?.at ?? 'lab') === 'lab' && !b.route?.steps.length
-  && now - Date.parse(b.last_cycle.end_at) < 30 * 86_400_000 && b.cells.some((c) => c.piece_type === 'block' && c.piece_id)).sort((x, y) => y.last_cycle!.end_at.localeCompare(x.last_cycle!.end_at));
+  && now - Date.parse(b.last_cycle.end_at) < 30 * 86_400_000 && (b.cells ?? []).some((c) => c.piece_type === 'block' && c.piece_id)).sort((x, y) => y.last_cycle!.end_at.localeCompare(x.last_cycle!.end_at));
 /** what is in a lot, with the pieces inside a chocolate (owner 23-12-2026): "1 choc (32 pcs)" · "3 pcs" · "1 choc (32 pcs) + 2 pcs" */
 export function piecesText(list: { piece_type?: string; type?: string; cells?: unknown[] | null; inside?: number | null }[]): string {
   const choc = list.filter((x) => (x.piece_type ?? x.type) === 'chocolate'), rest = list.length - choc.length; const pc = (n: number) => `${n} ${n === 1 ? 'pc' : 'pcs'}`;

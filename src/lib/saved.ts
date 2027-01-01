@@ -3,6 +3,7 @@
 //  · 'big'   — a whole form submitted (cycle ended, reading, batch, purchase…): a full-screen tick card.
 // Single typed fields get their own tiny tick on leaving the box (see SavedAck).
 import type { MadeGroup } from './newNumbers';
+import { FAILED, rateU } from './leakRules';
 import { EVENTS, ISSUES } from './runInsight';
 import { plansText } from './shiftHandover';
 export type Ack = { level: 'small' | 'big' | 'fail'; title: string; sub?: string;
@@ -34,7 +35,7 @@ export function defectLines(p: Record<string, unknown>): AckLine[] {
   for (const i of ISSUES) { const k = Number(d[i.key] ?? 0); const at = Array.isArray(dc[i.key]) && dc[i.key].length ? ` · pieces ${dc[i.key].join(', ')}` : '';
     if (k > 0) out.push({ text: `${k} pc${k === 1 ? '' : 's'} ${i.word}${at}`, tone: i.serious ? 'red' : 'amber' }); }
   for (const e of EVENTS) if (Array.isArray(p.events) && p.events.includes(e.key)) out.push({ text: e.label, tone: 'amber' });
-  if (!Object.keys(dc).length && Array.isArray(p.cells) && p.cells.length) out.push({ text: `Pieces on the holder: ${(p.cells as number[]).join(', ')}` });
+  if (!Object.keys(dc).length && Array.isArray(p.cells) && (p.cells ?? []).length) out.push({ text: `Pieces on the holder: ${(p.cells as number[]).join(', ')}` });
   if (p.note) out.push({ text: `“${String(p.note)}”` });
   return out;
 }
@@ -62,6 +63,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'checklist.start': return null;
     case 'checklist.step': return { level: 'small', title: `Step ${p.step_no} signed` };
     case 'batch.load': return { level: 'big', title: 'Batch saved', sub: `${pcs(n(p.cells))} in the layout` };
+    case 'batch.next': return { level: 'big', title: 'Next cycle saved', sub: [`${pcs(n(p.heights))} go in`, n(p.hold) ? `${n(p.hold)} held` : null, n(p.add) ? `${n(p.add)} added` : null].filter(Boolean).join(' · ') };
     case 'history.sheet': return { level: 'big', title: 'Cycles from the sheet saved', sub: `${n(p.cycles)} typed in${n(p.remove) ? `, ${n(p.remove)} removed` : ''}` };
     case 'history.archive': return { level: 'small', title: p.on === false ? `${n(p.batch_ids)} taken back` : `${n(p.batch_ids)} archived` };
     case 'history.link': return { level: 'small', title: (p.add as unknown[] | undefined)?.length ? 'Earlier cycles linked' : 'Link taken off' };
@@ -88,7 +90,9 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'maintenance.end': return { level: 'big', title: 'Back from maintenance', sub: 'Next: the prep checklist' };
     case 'recipe.change': return { level: 'big', title: 'Recipe changed', sub: String(p.recipe_name ?? '') };
     case 'cycle.stage': return { level: 'small', title: 'Step saved', sub: String(p.stage ?? '').replace(/_/g, ' ') };
-    case 'leak.test': return { level: 'big', title: `${p.phase === 'post' ? 'Post' : 'Pre'}-leak ${String(p.result ?? '').toUpperCase()}`, sub: `${(p.laps as unknown[] | undefined)?.length ?? 0} of 3 laps` };
+    case 'leak.test': { const phase = p.phase === 'post' ? 'Post' : 'Pre'; const rate = typeof p.rate_mtorr === 'number' ? rateU(p.rate_mtorr) : null;
+      return p.result === 'fail' ? { level: 'big', title: FAILED, sub: [`${phase}-leak`, rate, p.reason ? String(p.reason) : null].filter(Boolean).join(' · '), head: 'Alert', lines: [{ text: 'Admin and Owner are alerted. You can carry on.', tone: 'red' }], keep: true }
+        : { level: 'big', title: `${phase}-leak PASS`, sub: rate ?? `${(p.laps as unknown[] | undefined)?.length ?? 0} of 3 laps` }; }
     case 'cycle.stop': return { level: 'big', title: 'Stopped', sub: 'Deposition hours paused until Resume' };
     case 'cycle.resume': return { level: 'big', title: 'Methane resumed', sub: 'Deposition hours count again' };
     case 'heat.round': return { level: 'big', title: p.result === 'pass' ? 'Stress removed ✓' : 'Stress remaining', sub: p.result === 'pass' ? 'Submit to the vault next' : 'Run another heat treatment round' };
@@ -102,6 +106,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'box.put': return p.block_ids || p.seed_ids ? { level: 'big', title: 'Pieces put in', sub: [n(p.block_ids) && `${n(p.block_ids)} block(s)`, n(p.seed_ids) && `${n(p.seed_ids)} seed(s)`].filter(Boolean).join(' + ') }
       : { level: 'big', title: 'Put in box', sub: `${(p.chocolate_ids as unknown[] | undefined)?.length ?? 0} chocolate(s)` };
     case 'box.edit': return { level: 'small', title: 'Box rules saved', sub: '' };
+    case 'box.check': return { level: 'small', title: 'Check signed off', sub: '' };
     case 'box.take': return { level: 'small', title: 'Taken out of box', sub: '' };
     case 'stock.old_chocolate': return { level: 'big', title: 'Old chocolate added', sub: `${String(p.machine_code ?? '')} · ${String(p.weight ?? '')} ct · waiting for laser` };
     case 'repair.back': return { level: 'big', title: 'Repair received back', sub: String(p.repair_no ?? '') };
@@ -131,6 +136,10 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'owner.cancel': return { level: 'big', title: 'Issue cancelled', sub: `${String(p.issue_no ?? '')} · pieces ready to issue again` };
     case 'batch.finish': if (p.final_pending) return { level: 'big', title: 'Sent to the Admin', sub: 'Final waits for their PIN; nothing is locked yet' };
     return { level: 'big', title: 'Batch finished', sub: 'Final details, then to the owner (or the laser)' };
+    case 'hold.handover': { const t = (Array.isArray(p.pieces) ? p.pieces : []) as { tag?: string }[]; const ok = t.filter((x) => x.tag === 'OK').length;
+      return { level: 'big', title: 'Handed to Deenanath', sub: `${pcs(t.length)} · proposed ${ok} OK · ${t.length - ok} REJECT · ${Number(p.ct ?? 0).toFixed(2)} ct` }; }
+    case 'hold.audit': return { level: 'big', title: 'Verified · packets in the Vault', sub: pcs(n(p.pieces)) };
+    case 'hold.handover_cancel': return { level: 'big', title: 'Handover taken back', sub: String(p.reason ?? '') };
     case 'hold.release': return { level: 'big', title: p.to === 'scrap' ? 'Piece scrapped' : p.to === 'batch' ? 'Back into its batch' : 'Back to stock', sub: p.to === 'stock' ? 'It can be used in another batch' : p.to === 'scrap' ? String(p.reason ?? '') : undefined };
     case 'hold.decide': { const n = Array.isArray(p.cell_ids) ? p.cell_ids.length : 1; return { level: 'big', title: `${n} held piece${n === 1 ? '' : 's'}: ${String(p.decision ?? '')}` }; }
     case 'utility.add': return { level: 'big', title: 'Utility reading saved' };

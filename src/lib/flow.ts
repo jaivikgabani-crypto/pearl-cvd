@@ -4,6 +4,7 @@
 import { chocolateCode } from './peCode';
 import { type Batch, type Floor, lastCycleNo, type Machine, nextCycleNo } from './floor';
 import { batchTag } from './batchName';
+import { avgOf } from './facts';
 
 export type Stage = 'layout' | 'ready' | 'growing' | 'ended' | 'laser' | 'lasered' | 'polish' | 'polished' | 'final';
 export const STAGES: { k: Stage; label: string; /** on the narrow state bar */ short: string; hint: string; lateH: number }[] = [
@@ -69,7 +70,7 @@ export function flowCards(floor: Floor): Card[] {
     if (s === 'layout') out.push({ ...base, sub: `${pcs(b.total_pieces)}${Number(b.total_weight) ? ` · ${Number(b.total_weight).toFixed(2)} ct` : ''}${b.recipe ? ` · ${b.recipe}` : ''}`, since: b.loaded_at ?? null,
       action: { label: 'Start on a machine →', href: `/batch?id=${b.id}` } });
     else if (s === 'ended' || s === 'final') {
-      const what = choc ? `${chocName(b)}${choc.chocolate_no && choc.chocolate_no !== chocName(b) ? ` (${choc.chocolate_no})` : ''} · ${Number(choc.weight ?? 0).toFixed(2)} ct` : `${pcs(b.cells.length)} loose`;
+      const what = choc ? `${chocName(b)}${choc.chocolate_no && choc.chocolate_no !== chocName(b) ? ` (${choc.chocolate_no})` : ''} · ${Number(choc.weight ?? 0).toFixed(2)} ct` : `${pcs((b.cells ?? []).length)} loose`;
       const action = choc?.status === 'available' && choc.id ? { label: `Send ${chocName(b)} to laser →`, href: `/laser?issue=${choc.id}` }
         : s === 'final' ? { label: 'Final details · issue →', href: '/final' } : !choc ? { label: `Start cycle ${nextCycleNo(b)} →`, href: `/batch?id=${b.id}` } : { label: 'Next step →', href: `/batch?id=${b.id}` };
       // short cycle (loose pieces): usually straight back in; the laser is optional (owner 06-12-2026)
@@ -80,17 +81,17 @@ export function flowCards(floor: Floor): Card[] {
       out.push({ ...base, sub: `${st?.what ?? 'At laser'}${st?.job_no ? ` · ${st.job_no}` : ''}`, since: st?.out_at ?? lc?.end_at ?? null, action: { label: 'Receive from laser →', href: '/laser' } });
     } else if (s === 'polish') {
       const pj = b.route?.polish_job;
-      out.push({ ...base, sub: `${pcs(pj?.cells.length ?? b.cells.length)}${pj?.to ? ` · with ${pj.to}` : ''}`, since: pj?.issued_at ?? lastOut(b, 'polish')?.out_at ?? null,
+      out.push({ ...base, sub: `${pcs(pj?.cells?.length || (b.cells ?? []).length)}${pj?.to ? ` · with ${pj.to}` : ''}`, since: pj?.issued_at ?? lastOut(b, 'polish')?.out_at ?? null,
         action: { label: 'At polish: open →', href: `/polish?job=${pj?.id ?? ''}` } });
     } else {
-      if (b.route?.acid) { out.push({ ...base, sub: `${pcs(b.cells.length)} · polished, not boiled in acid yet`, since: lastBack(b)?.back_at ?? null, action: { label: 'Acid boiling →', href: '/polish' } }); continue; }
+      if (b.route?.acid) { out.push({ ...base, sub: `${pcs((b.cells ?? []).length)} · polished, not boiled in acid yet`, since: lastBack(b)?.back_at ?? null, action: { label: 'Acid boiling →', href: '/polish' } }); continue; }
       const st = lastBack(b); const start = { label: `Start cycle ${nextCycleNo(b)} →`, href: `/batch?id=${b.id}` };
       // back from the laser, not polished yet: polish is the usual next step (growth side / both sides); starting the cycle stays possible
       // only separate pieces go to polish (server: SEPARATE_FIRST); a chocolate back whole (side DLC, facing) goes to the laser to separate first
       const toPolish = st?.dept === 'laser' && lc?.output === 'pieces';
       const toSeparate = st?.dept === 'laser' && !toPolish && choc?.status === 'available' && choc.id
         ? { label: `Separate ${chocName(b)} at laser (before polish) →`, href: `/laser?issue=${choc.id}` } : null;
-      out.push({ ...base, sub: `${st?.what ? `${st.what} · ` : ''}${choc ? `${chocName(b)} (not separated)` : pcs(b.cells.length)} · cycle ${nextCycleNo(b)} next`, since: st?.back_at ?? null,
+      out.push({ ...base, sub: `${st?.what ? `${st.what} · ` : ''}${choc ? `${chocName(b)} (not separated)` : pcs((b.cells ?? []).length)} · cycle ${nextCycleNo(b)} next`, since: st?.back_at ?? null,
         action: toPolish ? { label: 'Send to polish →', href: `/polish?batch=${b.id}` } : toSeparate ?? start,
         alt: toPolish || toSeparate ? { label: `or start cycle ${nextCycleNo(b)}`, href: start.href } : undefined });
     }
@@ -106,17 +107,26 @@ export const runOf = (c: Card) => batchTag(c.batch, machineOf(c))?.run ?? ((c.ru
 
 export const waitText = (h: number | null) => (h == null ? '' : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`);
 
-/** the three numbers of a batch card (owner 24-12-2026): pieces · weight · cycle, and under the cycle where it stands ("on PE08", "next · PE05") */
+/** average height (mm) of the pieces as they are now: after polish / laser, else the last result, else the chocolate's own; null = not recorded */
+export const batchHeight = (b: Batch): number | null => {
+  const at = b.now_heights ?? b.last_cycle?.final_heights ?? {};
+  return avgOf((b.cells ?? []).map((c) => at[String(c.cell_no)])) ?? avgOf([b.last_cycle?.output === 'pieces' ? null : b.last_cycle?.chocolate?.height]);
+};
+/** the three numbers of a batch card (owner 24-12-2026): pieces · weight · cycle, and under the cycle where it stands ("on PE08", "next · PE05").
+ *  After a cycle the title already says C1, so the third number is the height (mm); with no height recorded the cycle stays. */
 export function batchStats(c: Card): { label: string; value: string }[] {
   const b = c.batch; const mc = machineOf(c); const w = b.weight_now ?? (Number(b.total_weight) || null);
-  const [n, word] = c.running ? [c.machine?.cycle?.cycle_no ?? nextCycleNo(b), mc ? `on ${mc}` : 'running'] : c.stage === 'layout' || c.stage === 'ready' ? [nextCycleNo(b), mc ? `next · ${mc}` : 'next'] : [lastCycleNo(b), mc ? `done · ${mc}` : 'done'];
-  return [{ label: 'Pieces', value: String(b.cells.length || b.total_pieces) }, { label: 'Weight ct', value: w == null ? '—' : Number(w).toFixed(2) }, { label: word, value: `C${n}` }];
+  const done = !c.running && c.stage !== 'layout' && c.stage !== 'ready';
+  const [n, word] = c.running ? [c.machine?.cycle?.cycle_no ?? nextCycleNo(b), mc ? `on ${mc}` : 'running'] : !done ? [nextCycleNo(b), mc ? `next · ${mc}` : 'next'] : [lastCycleNo(b), mc ? `done · ${mc}` : 'done'];
+  const h = done ? batchHeight(b) : null;
+  return [{ label: 'Pieces', value: String((b.cells ?? []).length || b.total_pieces) }, { label: 'Weight ct', value: w == null ? '—' : Number(w).toFixed(2) },
+    h != null ? { label: 'Height mm', value: h.toFixed(2) } : { label: word, value: `C${n}` }];
 }
 /** what the card still has to say after its numbers: the line of the board without the machine, the pieces, the weight and the cycle */
 export const cardNote = (c: Card) => c.sub.replace(/^After cycle \d+( on PE\d+)?/, '').split(' · ')
   .filter((x) => x && !/^(PE\d+|cycle \d+( next)?|\d+ pcs?|[\d.]+ ct)$/.test(x.trim())).join(' · ');
 /** seeds, blocks or both: what the batch is made of */
-export const pieceKind = (b: Pick<Batch, 'cells'>) => { const s = new Set(b.cells.map((x) => x.piece_type)); return !s.size ? null : s.size > 1 ? 'Seeds + blocks' : s.has('seed') ? 'Seeds' : 'Blocks'; };
+export const pieceKind = (b: Pick<Batch, 'cells'>) => { const s = new Set((b.cells ?? []).map((x) => x.piece_type)); return !s.size ? null : s.size > 1 ? 'Seeds + blocks' : s.has('seed') ? 'Seeds' : 'Blocks'; };
 /** the next step in two or three words for the button of a card ("Send CH_1072 to laser →" → "To laser") */
 export const shortStep = (l: string) => {
   const t = l.replace(/\s*→$/, '');

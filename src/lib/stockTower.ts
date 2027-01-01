@@ -1,25 +1,22 @@
-// The strip on top of /stock and its one-tap views (0172, owner 24-12-2026): every number is the length of the list it opens.
+// The data checks of /stock and the counts on its tabs (0172, owner 24-12-2026): every number is the length of the list it opens.
+// Where the stock is (the zones on top) is stock_zones, not this.
 export type PieceTab = 'seed' | 'block' | 'chocolate';
 export type Tile = 'ok' | 'machines' | 'hold' | 'away' | 'final';
 export type View = 'polish7' | 'old60' | 'held14' | 'nospec' | 'stuck';
 export interface Tower { tiles: Partial<Record<Tile, Partial<Record<PieceTab, { n: number; ct: number }>>>> | null; views: Partial<Record<View, Partial<Record<PieceTab, number>>>>; laser: number; polish: number; running: number; machines: number; at: string }
-export const TILES: [Tile, string, string][] = [['ok', 'Free stock (in lab)', 'stock'], ['machines', 'On machines', 'machines'], ['hold', 'On hold', 'hold'], ['away', 'Laser & polish', 'laser'], ['final', 'Final', 'final']];
+/** which of stock_tower's groups a list belongs to */
+export const TILES: Tile[] = ['ok', 'machines', 'hold', 'away', 'final'];
 export const VIEWS: [View, string][] = [['polish7', 'Back from polish, 7 days'], ['old60', 'Idle over 60 days'], ['held14', 'Held over 14 days'], ['nospec', 'No weight or height'], ['stuck', 'Stuck']];
 const TABS: PieceTab[] = ['seed', 'block', 'chocolate'];
 
-/** the list a tile opens on a tab: the status filter and the view (null = there is no such list, e.g. a chocolate is never on hold) */
+/** the list a group is on a tab: the status filter and the view (null = there is no such list, e.g. a chocolate is never on hold) */
 export function listOf(tile: Tile, tab: PieceTab): { status: string; view: string } | null {
   const ch = tab === 'chocolate';
   if (tile === 'ok') return { status: 'available', view: '' }; if (tile === 'machines') return { status: ch ? 'in_machine' : 'in_batch', view: '' };
   if (tile === 'hold') return ch ? null : { status: 'on_hold', view: '' }; if (tile === 'final') return { status: ch ? 'completed' : 'finished', view: '' };
   return { status: 'all', view: 'away' };
 }
-export const tileOf = (tab: PieceTab, status: string, view: string): Tile | null => TILES.map(([t]) => t).find((t) => { const l = listOf(t, tab); return !!l && l.status === status && l.view === view; }) ?? null;
-/** pieces (seeds + blocks), chocolates and carats of a tile */
-export function tileSum(t: Tower | null, tile: Tile) {
-  const x = t?.tiles?.[tile]; const ct = TABS.reduce((s, k) => s + Number(x?.[k]?.ct ?? 0), 0);
-  return { pcs: (x?.seed?.n ?? 0) + (x?.block?.n ?? 0), ch: x?.chocolate?.n ?? 0, ct };
-}
+export const tileOf = (tab: PieceTab, status: string, view: string): Tile | null => TILES.find((t) => { const l = listOf(t, tab); return !!l && l.status === status && l.view === view; }) ?? null;
 export const tabCount = (t: Tower | null, tile: Tile, tab: PieceTab) => t?.tiles?.[tile]?.[tab]?.n ?? 0;
 export const viewCount = (t: Tower | null, v: View, tab: PieceTab) => t?.views?.[v]?.[tab] ?? 0;
 export const viewTotal = (t: Tower | null, v: View) => TABS.reduce((s, k) => s + viewCount(t, v, k), 0);

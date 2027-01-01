@@ -1,4 +1,5 @@
 'use client';
+import { fromTorrMin } from '@/lib/leakRules';
 import { peShown } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
 import { ResultState } from '@/components/EditResult';
@@ -14,6 +15,8 @@ import { halfCols } from '@/lib/layout';
 import { usePlotUrls } from '@/lib/plots';
 import { memGet, memSet } from '@/lib/db';
 import { useSession } from '@/lib/session';
+import { useRecipesHidden } from '@/lib/recipeLock';
+import { RecipeLockCard } from '@/components/RecipeLock';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 
@@ -39,7 +42,7 @@ function SheetPhotos({ batchNo, label }: { batchNo: string; label: string }) {
 
 /** Result Data sheet (owner 02-12-2026): one column per run, worked out from the app — plus the final-height drawing. Printable. */
 function ResultInner() {
-  const q = useSearchParams().get('q') ?? ''; const { online, person } = useSession();
+  const q = useSearchParams().get('q') ?? ''; const { online, person } = useSession(); const recipeHidden = useRecipesHidden();
   // the sheet seen before opens at once and is refreshed behind it; kept per person, because the server decides who may read it
   const key = `result:${person?.personId}:${q}`;
   const [r, setR] = useState<any>(() => memGet(key));
@@ -68,7 +71,7 @@ function ResultInner() {
     ['Growth rate', (c) => n2(c.growth_rate) + (differs(c) ? ` (Kodllin; heights give ${n2(c.rate_from_heights)})` : '')], ['Final wt.', (c) => n2(c.final_wt, ' ct')], ['Total pcs', () => String(r.total_pieces ?? '')], ['Hold pcs', (c) => (c.hold_pcs ? String(c.hold_pcs) : '—')], ['Add pcs', (c) => (c.add_pcs ? String(c.add_pcs) : '—')],
     ['Run pcs', (c) => (c.run_pcs ? String(c.run_pcs) : '')], ['Result', (c) => [c.end_reason, endedAs(c) ?? c.chocolate_no, c.is_final && 'Final'].filter(Boolean).join(' · ')],
   ];
-  const c = cyc[sel]; const cells: any[] = r.cells;
+  const c = cyc[sel]; const cells: any[] = r.cells ?? [];
   // one cell per place: a piece measured in this cycle before one that was held (both once sat on the same place)
   const spots = [...new Map([...cells].sort((a, b) => Number(!!c?.heights?.[a.id]) - Number(!!c?.heights?.[b.id])).map((x) => [`${x.row}-${x.col}`, x])).values()].sort((a, b) => a.cell_no - b.cell_no); const map = halfCols(spots);
   const fin = (id: string) => c?.heights?.[id]?.[1];
@@ -80,6 +83,7 @@ function ResultInner() {
       <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } .result-print td, .result-print th { padding-top: 0.25rem; padding-bottom: 0.25rem; font-size: 11px; break-inside: avoid; } .result-print tr { break-inside: avoid; } }'}</style>
       {/* screen: one run at a time, key numbers only */}
       <div className="no-print space-y-3">
+        <RecipeLockCard />
         <SheetPhotos batchNo={r.batch_no} label={peShown(r.batch_no, rh(r)).code} />
         {cols.length > 1 && <Tabs value={String(sel)} onChange={(v) => setSel(Number(v))} items={cols.map((h, i) => [String(i), h] as [string, string])} />}
         {c && <>
@@ -94,11 +98,11 @@ function ResultInner() {
           </div>
           <Card className="text-sm">
             <p>{d(c.start_at)} {t(c.start_at)} → {c.end_at ? `${d(c.end_at)} ${t(c.end_at)}` : <b className="text-green-700">growing</b>}</p>
-            <p className="text-slate-500">{[c.started_by && `started by ${c.started_by}`, c.ended_by && `closed by ${c.ended_by}`].filter(Boolean).join(' · ')}</p>
+            {c.started_by && <p className="text-slate-500">started by {c.started_by}</p>}
             {(c.end_reason || c.chocolate_no) && <p className="mt-1"><b>{c.end_reason ?? ''}</b>{c.chocolate_no && !endedAs(c) ? <> · <PeCode no={c.chocolate_no} /></> : ''}</p>}
             <p className="text-slate-500">{c.run_pcs || r.total_pieces} pcs{c.hold_pcs ? ` · held ${c.hold_pcs}` : ''}{c.add_pcs ? ` · added ${c.add_pcs}` : ''}</p>
             {plots[c.cycle_id] && <div className="mt-2 flex items-center gap-2"><PhotoView src={plots[c.cycle_id]} alt={`Plotting photo ${cols[sel]}`} className="h-16 w-16" /><span className="text-xs text-slate-500">Plotting photo</span></div>}
-            {c.status !== 'running' && <div className="mt-2"><ResultState key={c.cycle_id} c={c} cells={r.cells} ver={r.layout_version} onSaved={() => setAgain((n) => n + 1)} /></div>}
+            {c.status !== 'running' && <div className="mt-2"><ResultState key={c.cycle_id} c={c} cells={cells} ver={r.layout_version} onSaved={() => setAgain((n) => n + 1)} /></div>}
           </Card>
         </>}
       </div>
@@ -123,9 +127,9 @@ function ResultInner() {
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
           <dt className="text-slate-500">Moly</dt><dd>{[r.moly_stacking_text, r.moly_dia && `Ø ${r.moly_dia}`, r.moly_height && `height ${r.moly_height}`].filter(Boolean).join(' · ') || '—'}</dd>
           <dt className="text-slate-500">Seed</dt><dd>{[r.seed_size && `${r.seed_size} mm`, r.seed_make].filter(Boolean).join(' · ') || '—'}</dd>
-          <dt className="text-slate-500">Recipe</dt><dd>{r.recipe ?? '—'}</dd>
+          <dt className="text-slate-500">Recipe</dt><dd>{recipeHidden ? 'Locked' : r.recipe ?? '—'}</dd>
           {c?.microscope_by && <><dt className="text-slate-500">Microscope</dt><dd>{c.microscope_by}</dd></>}
-          {c?.post_leak_rate != null && <><dt className="text-slate-500">Post leak rate</dt><dd>{c.post_leak_rate}</dd></>}
+          {c?.post_leak_rate != null && <><dt className="text-slate-500">Post leak rate</dt><dd>{fromTorrMin(c.post_leak_rate)}</dd></>}
           {c?.max_rate != null && <><dt className="text-slate-500">Max / min rate</dt><dd>{n2(c.max_rate)} / {n2(c.min_rate)} µm/h</dd></>}
         </dl>
       </details>

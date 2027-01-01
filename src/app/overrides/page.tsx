@@ -28,7 +28,7 @@ function Nos({ nos, moly }: { nos: string[]; moly?: boolean }) {
 }
 function What({ r }: { r: Fix }) {
   const line = 'tabular-nums text-slate-800';
-  if (r.kind === 'start_at' || r.kind === 'shutdown_at') return <p className={line}>{when(r.old)} → {when(r.new)}</p>;
+  if (r.kind === 'start_at' || r.kind === 'shutdown_at' || r.kind === 'pause_at' || r.kind === 'resume_at') return <p className={line}>{when(r.old)} → {when(r.new)}</p>;
   if (r.kind === 'result_edit') return <p className={line}>{changed(r.old, r.new).join(' · ') || r.field}</p>;
   if (r.kind === 'final_approval') return <p className={line}>{r.field === 'approve' ? 'Approved as Final' : 'Kept for the next cycle'}</p>;
   if (r.kind === 'fix_pieces' || r.kind === 'fix_moly') return <>{pieceGroups(r.old, r.new, r.kind === 'fix_moly').map((g) => <div key={g.text}><p className={line}>{g.text}</p><Nos nos={g.nos} moly={r.kind === 'fix_moly'} /></div>)}</>;

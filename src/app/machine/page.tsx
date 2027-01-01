@@ -1,5 +1,6 @@
 'use client';
 import OwnerLooks, { useIsOwner } from '@/components/OwnerLooks';
+import { RecipeLockCard } from '@/components/RecipeLock';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from 'next/navigation';
@@ -7,6 +8,7 @@ import { Suspense, useEffect, useState } from 'react';
 import Checklist from '@/components/floor/Checklist';
 import EndCycle from '@/components/floor/EndCycle';
 import LoadBatch from '@/components/floor/LoadBatch';
+import LiveTelemetry from '@/components/floor/LiveTelemetry';
 import MachinePhotos from '@/components/floor/MachinePhotos';
 import { type View } from '@/components/floor/Overview';
 import DefectReport from '@/components/floor/DefectReport';
@@ -57,6 +59,8 @@ function MachineInner() {
       </div>
       {/* owner 22-12-2026: no empty ~180 px grey box while the photos load or when there are none: the strip shows once there are photos */}
       {view === 'overview' && top?.id && !!gallery?.length && <div className="mb-4"><PhotoStrip photos={gallery?.map((g) => ({ src: g.src, full: g.full, caption: g.caption, taken_at: g.taken_at }))} label={top.no ?? m.code} /></div>}
+      {(view === 'overview' || view === 'running' || view === 'feed') && <RecipeLockCard className="mb-4" />}
+      {view === 'overview' && !past && <div className="mb-4 empty:hidden"><LiveTelemetry machineId={m.id} /></div>}
       {view === 'overview' && <MachineHome m={m} floor={floor} go={setView} onPast={setPast} />}
       {view === 'feed' && <RunFeedScreen m={m} />}
       {view === 'checklist' && <Checklist m={m} floor={floor} done={back} />}

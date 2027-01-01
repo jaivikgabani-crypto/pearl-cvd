@@ -21,8 +21,10 @@ const BLUE: Allow = {
   // charts, meters and the holder map drawing
   'src/app/dashboard/page.tsx': /STATE_DOT|fill-sky|h-(1\.5|2) rounded-full bg-sky-600/, 'src/app/economics/page.tsx': /k: 'CVD grown'/,
   'src/components/floor/OwnerMachine.tsx': /rounded-full (\$\{shutAt|bg-sky-600)|shutdown: \{ t:|stage: \{ t:|result: \{ t:/, 'src/components/floor/RunningData.tsx': /rounded-full bg-sky-600/,
-  'src/components/floor/LoadBatch.tsx': /h-full rounded-full/, 'src/components/floor/ParamChart.tsx': /stroke="currentColor"|<circle/,
+  'src/components/floor/LoadBatch.tsx': /h-full rounded-full/, 'src/components/floor/ParamChart.tsx': /stroke="currentColor"|<circle|cls: 'text-sky-600'/,
   'src/components/HolderGrid.tsx': /(fill|stroke)-sky/, 'src/components/floor/GrowingBatches.tsx': /fill-sky/, 'src/components/desk/Insights.tsx': /k: 'cleaning'/,
+  // owner 31-12-2026: a recipe change is the blue marker on the Run Timeline's charts
+  'src/components/floor/RunTimeline.tsx': /text-sky-600/,
 };
 /** full-screen black (camera, photo viewer, croppers) */
 const FULL_BLEED: Allow = { 'src/components/Scanner.tsx': /./, 'src/components/PhotoView.tsx': /./, 'src/components/PhotoCrop.tsx': /./, 'src/components/BlockCropper.tsx': /role="dialog"/ };

@@ -57,7 +57,7 @@ export default function Economics() {
         <select aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-10 rounded-xl border border-slate-300 bg-white px-2">
           {[7, 30, 90].map((d) => <option key={d} value={d}>{d} days</option>)}</select>
         <label className="flex h-10 items-center gap-1 rounded-xl border border-slate-300 bg-white px-2">₹/kWh
-          <input ref={rate} aria-label="Tariff ₹ per kWh" type="number" step="0.1" min="0" value={tariff} onChange={(e) => { const v = Number(e.target.value) || 0; setTariff(v); localStorage.setItem(TARIFF_KEY, String(v)); }}
+          <input ref={rate} aria-label="Tariff ₹ per kWh" type="number" inputMode="decimal" step="0.1" min="0" value={tariff} onChange={(e) => { const v = Number(e.target.value) || 0; setTariff(v); localStorage.setItem(TARIFF_KEY, String(v)); }}
             className="w-16 bg-transparent text-right tabular-nums" /></label>
         <label className="flex h-10 items-center gap-2 px-1"><input type="checkbox" checked={withTrial} onChange={(e) => setWithTrial(e.target.checked)} className="h-5 w-5" />Include Trial runs</label>
       </div>

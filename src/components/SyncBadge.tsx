@@ -22,11 +22,11 @@ export default function SyncBadge() {
     return () => { un(); stop(); };
   }, []);
   const left = c.pending + c.conflict;
-  return <div role="group" aria-label="Sync status">{badge()}</div>;
+  return <div role="group" aria-label="Sync status" className="min-w-0">{badge()}</div>;
   function badge() {
   if (left) return <Link href="/sync" className={`${pill} bg-red-700 text-white`} aria-label={`${left} older entr${left === 1 ? 'y' : 'ies'} on this phone · open Sync`}>{left} to review</Link>;
-  if (!online) return <span role="status" className={`${pill} bg-amber-700 text-white`} aria-label="Offline · reconnect to save">Offline · reconnect to save</span>;
+  if (!online) return <span role="status" className={`${pill} bg-amber-700 leading-tight text-white`} aria-label="Offline · reconnect to save"><span>Offline · reconnect<span className="max-sm:sr-only"> to save</span></span></span>;
   return <button onClick={() => { setBusy(true); void Promise.all([refreshFloor(true), refreshLaser(true)]).finally(() => setBusy(false)); }}
-    className={`${pill} bg-emerald-700 text-white`} aria-label="Online · tap to refresh"><Swap on={busy} busy="Refreshing…">Online</Swap></button>;
+    className={`${pill} bg-emerald-700 text-white`} aria-label="Online · tap to refresh"><Swap on={busy} busy={<span className="max-sm:sr-only">Refreshing…</span>}>Online</Swap></button>;
   }
 }

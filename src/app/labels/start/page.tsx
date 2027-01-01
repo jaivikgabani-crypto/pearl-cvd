@@ -4,7 +4,7 @@
 // Read from the floor copy on the phone, so it prints right after Start cycle, offline too. /labels/start?code=PE23 · ?code=all = every running machine
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import Qr from '@/components/Qr';
+import Qr, { LABEL_QUIET_MM } from '@/components/Qr';
 import { Button, Empty, Loading } from '@/components/ui';
 import { bareRun, batchTag } from '@/lib/batchName';
 import { machinePair } from '@/lib/peCode';
@@ -19,15 +19,15 @@ function StartLabel({ m }: { m: FloorMachine }) {
   const c = m.cycle!; const b = m.batch!;
   const full = batchTag(b, m.code)?.run ?? c.run_no ?? b.ident_run ?? ''; const on = machinePair(m.code, full) ?? m.code;   // PE20/PE22 = on PE20, started on PE22
   const runName = bareRun(full)?.replace(/^([A-Z]{3})(\d{2})-(\d{2})$/i, '$1-$2-$3').toUpperCase();   // MAY02-26 → MAY-02-26
-  const hs = b.cells.map((x) => Number(c.start_heights?.[String(x.cell_no)] ?? x.start_height)).filter((h) => h > 0);
+  const hs = (b.cells ?? []).map((x) => Number(c.start_heights?.[String(x.cell_no)] ?? x.start_height)).filter((h) => h > 0);
   const avgH = hs.length ? hs.reduce((a, h) => a + h, 0) / hs.length : null;
   const ct = Number(c.weight_entering ?? b.total_weight ?? 0);
   const moly = molyLine(b.molies, b.moly_stacking_text);
-  const rows: [string, string][] = [...(on !== m.code ? [['M/C', on] as [string, string]] : []), ['Run', runName || '—'], ['Cycle', `Cycle ${c.cycle_no}`], ['Start', startWhen(c.start_at)], ['Pcs', `${b.total_pieces ?? b.cells.length} pcs`],
+  const rows: [string, string][] = [...(on !== m.code ? [['M/C', on] as [string, string]] : []), ['Run', runName || '—'], ['Cycle', `Cycle ${c.cycle_no}`], ['Start', startWhen(c.start_at)], ['Pcs', `${b.total_pieces ?? (b.cells ?? []).length} pcs`],
     ['Start ct', ct > 0 ? `${ct.toFixed(2)} ct` : '—'], ['Avg Ht', avgH != null ? `${avgH.toFixed(2)} mm` : '—']];
   return (
     <div className="label mx-auto flex h-[28.9mm] w-[62mm] items-center gap-[1.2mm] overflow-hidden border-[0.3mm] border-[#000] bg-[#fff] px-[1mm] text-[#000]">
-      <div className="flex flex-col items-center"><Qr value={startQr(m.code, b.batch_no)} mm={19} /><div className="mt-[0.4mm] text-[11pt] font-black leading-none">{m.code}</div></div>
+      <div className="flex flex-col items-center"><Qr value={startQr(m.code, b.batch_no)} mm={20} quiet={LABEL_QUIET_MM} /><div className="mt-[0.4mm] text-[11pt] font-black leading-none">{m.code}</div></div>
       <div className="min-w-0 flex-1 leading-none">
         <div className="grid grid-cols-[auto_1fr] gap-x-[1mm] gap-y-[0.35mm] text-[6.4pt]">{rows.map(([k, v]) => <div key={k} className="contents">
           <span>{k}</span><b className={`truncate ${k === 'M/C' || k === 'Run' || k === 'Cycle' ? 'text-[7.4pt] font-black' : ''}`}>{v}</b></div>)}</div>

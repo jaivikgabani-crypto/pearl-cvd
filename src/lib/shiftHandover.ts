@@ -2,35 +2,29 @@
 //  - "Okay" and "Continue running" are the usual answers: they hand nothing over and never show as unread
 //  - a plan stays on until it is done, cancelled, replaced or the cycle stops; a later "Continue running" does not wipe it
 //  - unread = something to know (an open plan, or an observation / defect of this shift or the one before) that nobody but its writer has tapped "Got it" for in the shift running now
-import { checkRemark, type IssueKey, PARAMS, planText } from './runInsight';
+import { activeChips, allChips, chipOf, chipWords } from './obsChips';
+import { checkRemark, PARAMS, planText } from './runInsight';
 import { type DefectChip, isOkay, shiftOf } from './runFeed';
 
-export type ObsTag = { key: string; label: string; ok?: boolean; /** also ticks the quick defect of the same name */ defect?: IssueKey; serious?: boolean };
-export const OBS: { group: string; items: ObsTag[] }[] = [
-  { group: 'Pieces', items: [{ key: 'pieces_ok', label: 'Clean', ok: true }, { key: 'dots', label: 'Minor dots', defect: 'dots' }, { key: 'cloud', label: 'Cloudy', defect: 'cloud' }, { key: 'inclusion', label: 'Inclusion', defect: 'inclusion' }, { key: 'grit', label: 'Grit' },
-    { key: 'heat', label: 'Reddish / overheat', defect: 'heat', serious: true }, { key: 'crack', label: 'Crack seen', defect: 'crack', serious: true }, { key: 'move', label: 'Piece shifted', defect: 'move', serious: true }, { key: 'uneven', label: 'Uneven growth' }, { key: 'poly', label: 'Edge poly', defect: 'poly' }] },
-  { group: 'Plasma', items: [{ key: 'plasma_ok', label: 'Stable', ok: true }, { key: 'plasma_unstable', label: 'Unstable' }, { key: 'plasma_rp', label: 'High RP / arcing', serious: true }, { key: 'plasma_edge', label: 'Edge hot' }, { key: 'plasma_dim', label: 'Dim' }] },
-  { group: 'Machine', items: [{ key: 'gas_ok', label: 'Gas stable', ok: true }, { key: 'temp_up', label: 'Temp rising' }, { key: 'power_down', label: 'Power stepped down' }, { key: 'watch_vac', label: 'Vacuum / chiller watch' }] },
-];
-const TAGS = new Map(OBS.flatMap((g) => g.items.map((i) => [i.key, { ...i, group: g.group }] as const)));
-export const OK_TAGS = [...TAGS.values()].filter((t) => t.ok).map((t) => t.key);
+/** what "Okay" ticks: every fine chip that is on */
+export const okTags = () => activeChips().filter((c) => c.tone === 'ok').map((c) => c.key);
 /** the words of a tick on their own: "Plasma dim", "Pieces clean", "Grit" */
-export const tagWords = (key: string) => { const t = TAGS.get(key); return !t ? key : t.group === 'Plasma' && !/plasma|RP/i.test(t.label) ? `Plasma ${t.label.toLowerCase()}` : t.key === 'pieces_ok' ? 'Pieces clean' : t.label; };
+export const tagWords = (key: string) => { const c = chipOf(key); return c ? chipWords(c) : key; };
 /** tick one: a "nothing wrong" tick and the others of its group exclude each other */
 export function toggleTag(on: string[], key: string): string[] {
   if (on.includes(key)) return on.filter((k) => k !== key);
-  const t = TAGS.get(key); if (!t) return on; const same = (k: string) => TAGS.get(k)?.group === t.group;
-  return [...on.filter((k) => !same(k) || (!t.ok && !TAGS.get(k)?.ok)), key];
+  const t = chipOf(key); if (!t) return on; const fine = t.tone === 'ok';
+  return [...on.filter((k) => { const c = chipOf(k); return c?.grp !== t.grp || (c.tone === 'ok') === fine; }), key];
 }
 /** what is saved as the observation: "Okay", or "Grit · Plasma dim · <own words>" */
 export function obsText(tags: string[], note = ''): string | null {
-  const own = note.trim(); const all = OK_TAGS.every((k) => tags.includes(k)) && tags.length === OK_TAGS.length;
-  return [...(all ? ['Okay'] : [...TAGS.keys()].filter((k) => tags.includes(k)).map(tagWords)), ...(own ? [own] : [])].join(' · ') || null;
+  const own = note.trim(); const ok = okTags(); const all = ok.length > 0 && ok.length === tags.length && ok.every((k) => tags.includes(k));
+  return [...(all ? ['Okay'] : allChips().filter((c) => tags.includes(c.key)).map(chipWords)), ...(own ? [own] : [])].join(' · ') || null;
 }
 /** the ticks that say something is wrong, as chips for the run feed; null when the row has no ticks (older readings) */
 export function tagChips(tags: unknown): DefectChip[] | null {
   if (!Array.isArray(tags) || !tags.length) return null;
-  return (tags as string[]).filter((k) => TAGS.has(k) && !TAGS.get(k)!.ok).map((k) => ({ label: tagWords(k), n: null, serious: !!TAGS.get(k)!.serious }));
+  return (tags as string[]).flatMap((k) => { const c = chipOf(k); return c && c.tone !== 'ok' ? [{ label: chipWords(c), n: null, serious: c.tone === 'red' }] : []; });
 }
 
 // ── plans
@@ -110,7 +104,7 @@ export function handoverOf(m: HM, now = Date.now(), nowNo?: Map<string, number>)
   const rep = h?.report && Date.parse(h.report.at) >= since ? h.report : null; const note = h?.note && Date.parse(h.note.at) >= since && !isOkay(h.note.text) ? h.note : null;
   const said = rep ? checkRemark({ ok: false, issues: rep.defects ?? {}, events: rep.events ?? [], note: rep.note ?? '' }) : null;
   if (rep && said) items.push({ id: rep.id, kind: 'report', at: rep.at, by: rep.by, by_id: rep.by_id, text: said, serious: SERIOUS.test(said) });
-  if (note) items.push({ id: note.id, kind: 'note', at: note.at, by: note.by, by_id: note.by_id, text: note.text, serious: SERIOUS.test(note.text) });
+  if (note) items.push({ id: note.id, kind: 'note', at: note.at, by: note.by, by_id: note.by_id, text: note.text, serious: SERIOUS.test(note.text) || !!note.tags?.some((k) => chipOf(k)?.tone === 'red') });
   const last = items.reduce<HItem | null>((a, b) => (!a || Date.parse(b.at) > Date.parse(a.at) ? b : a), null);
   // "Got it" counts from the shift running now, after the newest item, by somebody else than its writer
   const from = last ? Math.max(shift.from, Date.parse(last.at)) : 0; const seen = last ? (h?.seen ?? []).filter((s) => Date.parse(s.at) >= from && s.by_id !== last.by_id) : [];

@@ -129,6 +129,11 @@ html[data-proc-swap] main { animation: none; }   /* Laser ⇄ Polish: the page s
 @media (min-width: 640px) { .sheet-up { animation-name: dialogin; } }
 .tab-bubble { will-change: auto; }   /* the chosen tab's own pill (Tabs in ui.tsx); dark colour below */
 .under-bar { top: calc(4rem + env(safe-area-inset-top)); transition: top var(--d-snappy) var(--spring-snappy); }
+/* the Laser's lot header (LotHeader): only transform moves it, without a spring; it follows the top bar up and leaves the screen when gone */
+.lot-head { top: calc(4rem + env(safe-area-inset-top)); transition: transform var(--d-snappy) var(--ease-out); }
+@media (max-width: 1023px) { html[data-bar-hidden] .lot-head[data-stuck] { transform: translateY(-4rem); } }
+html .lot-head.lot-head[data-gone] {   /* outranks the rule above */ transform: translateY(calc(-100% - 4rem - env(safe-area-inset-top) - 0.5rem)); }
+html[data-kb] .lot-head, .lot-head[data-still] { transition: none; }
 @media (max-width: 1023px) { html[data-bar-hidden] .under-bar { top: env(safe-area-inset-top); } }
 /* a sticky bar that goes away with the top bar (Batches states + search) and returns on scroll up */
 .hide-with-bar { transition: top var(--d-snappy) var(--spring-snappy), transform var(--d-snappy) var(--spring-snappy); }
@@ -136,7 +141,7 @@ html[data-proc-swap] main { animation: none; }   /* Laser ⇄ Polish: the page s
 
 @media (prefers-reduced-motion: reduce) {
   main, .sheet-up, .sheet-pop { animation: none; }
-  .press, .press:active, .under-bar, .hide-with-bar, .proc-pill { transition: none; }
+  .press, .press:active, .under-bar, .hide-with-bar, .lot-head, .proc-pill { transition: none; }
   .press:active { transform: none; }
 }
 
@@ -249,6 +254,9 @@ button:disabled:has(.animate-spin) { opacity: 1; cursor: progress; }
   html[data-kb] header[data-app-bar] { translate: 0 -100%; }
   html[data-kb] .under-bar { top: calc(env(safe-area-inset-top) + var(--vv-top, 0px)); }   /* an iPhone slides the visible part over the page */
   html[data-kb] .kb-unstick { position: static; }
+  /* nothing that stays on top springs after the keyboard (owner 29-12-2026: it lagged and bounced); a search bar being typed in stays in sight */
+  html[data-kb] .under-bar, html[data-kb] .hide-with-bar, html[data-kb] header[data-app-bar] { transition: none; }
+  html[data-kb] .hide-with-bar:focus-within { transform: none; }
 }
 html[data-kb] .kb-room { padding-bottom: calc(var(--kb-h, 0px) + 8rem); }   /* a wide tablet too */
 /* room under the last box of a sheet, so it too scrolls clear of the keyboard and Safari's address pill (CLEAR in focus.ts) */
@@ -266,6 +274,8 @@ html[data-kb] .kb-entry:focus-within .kb-map { order: 0; gap: 2px; width: max(6r
 html[data-kb] [role="dialog"] .kb-entry:focus-within .kb-map { top: 0; }   /* the sheet's own padding is the gap */
 html[data-kb] .kb-entry:focus-within .kb-cur { position: relative; z-index: 1; outline: 3px solid var(--ink-1); outline-offset: 1px; }
 html[data-kb] .kb-entry:focus-within .kb-off { display: none; }
+/* … and Next stands beside the box instead: the iPhone's number pad has no Enter */
+.kb-on { display: none; } html[data-kb] .kb-entry:focus-within .kb-on { display: block; }
 html[data-kb] .kb-entry:focus-within .kb-box { padding: 0.375rem 0.75rem; position: relative; z-index: 2; }   /* never under the map, on a phone on its side */
 html[data-kb] .kb-entry:focus-within .kb-box > * { margin-top: 0.125rem; }
 html[data-kb] .kb-entry:focus-within .kb-box input[data-kb-center] { height: 3rem; font-size: 1.5rem; }

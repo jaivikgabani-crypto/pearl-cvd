@@ -11,7 +11,7 @@ import { supabase } from '@/lib/supabase';
 
 export const HoldsBadge = ({ holds }: { holds: 'blocks' | 'seeds' }) => <KindPill kind={holds === 'seeds' ? 'seed' : 'block'}>{holds === 'seeds' ? 'Seeds' : 'Blocks'}</KindPill>;
 
-export default function PacketCard({ p, print = true, note }: { p: PacketBrief; print?: boolean; /** "waits for approval" */ note?: React.ReactNode }) {
+export default function PacketCard({ p, print = true, note, job, strong }: { p: PacketBrief; print?: boolean; /** "waits for approval" */ note?: React.ReactNode; /** the job it was split off, printed on the label */ job?: string | null; /** a new part: its label must not be missed */ strong?: boolean }) {
   const router = useRouter(); const codes = usePacketCodes([p.id]); const line = lineText(p.line);
   return (
     <article aria-label={`Packet ${p.no}`} className="space-y-1.5 rounded-2xl border border-slate-200 bg-white p-3 text-left text-slate-900">
@@ -19,10 +19,10 @@ export default function PacketCard({ p, print = true, note }: { p: PacketBrief; 
       <p className="text-sm font-semibold tabular-nums">{[pktPcs(p), pktCt(p), pktHeight(p)].filter(Boolean).join(' · ')}</p>
       {(line || p.parent) && <p className="text-xs text-slate-600" title={lineNames(p.line).join(' → ')}>{p.parent ? `Part of ${p.parent}` : ''}{p.parent && line ? ' · ' : ''}{line && <span className="whitespace-nowrap font-semibold tabular-nums">{line}</span>}</p>}
       {note && <p className="text-xs text-slate-600">{note}</p>}
-      {print && <button type="button" onClick={() => openLabels([briefLabel(p, codes[p.id])], (h) => router.push(h))} className="press min-h-11 w-full rounded-xl px-3 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Print label</button>}
+      {print && <button type="button" onClick={() => openLabels([briefLabel(p, codes[p.id], job)], (h) => router.push(h))} className={`press w-full rounded-xl px-3 text-sm font-semibold text-slate-900 ring-inset ${strong ? 'min-h-12 ring-2 ring-slate-900' : 'min-h-11 ring-1 ring-slate-300'}`}>Print packet label{strong ? ' · 62 × 29 mm' : ''}</button>}
     </article>);
 }
-export function PacketCards({ list, label = 'Packets', ...rest }: { list: PacketBrief[] | null | undefined; label?: string; print?: boolean; note?: React.ReactNode }) {
+export function PacketCards({ list, label = 'Packets', ...rest }: { list: PacketBrief[] | null | undefined; label?: string; print?: boolean; note?: React.ReactNode; job?: string | null; strong?: boolean }) {
   if (!list?.length) return null;
   return <section aria-label={label} className={`grid gap-2 ${list.length > 1 ? 'sm:grid-cols-2' : ''}`}>{list.map((p) => <PacketCard key={p.id} p={p} {...rest} />)}</section>;
 }

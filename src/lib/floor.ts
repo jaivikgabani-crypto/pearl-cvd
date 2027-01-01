@@ -6,7 +6,8 @@ import { type Ack, ackFor, announce } from './saved';
 import { leftNote } from './partialPick';
 // Machine floor data on the phone: the last server snapshot (cached for offline) + every not-yet-synced
 // action applied on top (same rules as the server), so the screen is always up to date, online or not.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useRecipesHidden } from './recipeLock';
 import { kvGet, kvSaveSoon, type OutboxItem } from './db';
 import { announceNumbers, entityKeys, itemsSince, resultNumbers, subscribe, uuid } from './outbox';
 import { db } from './db';
@@ -53,7 +54,9 @@ export interface Route { after_cycle: number; at: 'laser' | 'polish' | 'lab'; st
 export interface Cycle { id: string; cycle_no: number; run_no: string | null; start_at: string; input_type: 'batch' | 'chocolate';
   start_heights: Record<string, number | null> | null; weight_entering: number | null;
   // owner 14-12-2026: End cycle in two steps; set at Shut down, the result comes after the chamber is opened
-  shutdown_at?: string | null; shutdown_reason_id?: string | null; shutdown_note?: string | null;
+  shutdown_at?: string | null; shutdown_reason_id?: string | null; /** the reason's name, also when it was switched off since (0191) */ shutdown_reason?: string | null; shutdown_note?: string | null;
+  /** 0189: an Admin corrected the time above */ shutdown_edit?: { at: string; by: string | null } | null;
+  /** 0195: Admin corrections of pause / resume times, oldest first; field 'pause:<seq>' or 'resume:<seq>' */ segment_edits?: { field: string; at: string; by: string | null }[];
   // 0130 (owner 19-12-2026): active methane segments (stop / resume), deposition hours, SOP steps, leak tests, latest defect
   deposition_hours?: number | null; segments?: Segment[]; stages?: StageRow[]; leak_tests?: LeakRow[];
   latest_defect?: { at: string; defects: Record<string, number>; events: string[]; note: string | null } | null;
@@ -61,7 +64,7 @@ export interface Cycle { id: string; cycle_no: number; run_no: string | null; st
   /** defect remarks of the whole cycle, one per kind (0149): a newer clean reading does not erase an older Crack */ defect_remarks?: { at: string; remark: string }[] }
 export interface Segment { seq: number; start_at: string; end_at: string | null; end_reason: 'stop' | 'shutdown' | null; note: string | null }
 export interface StageRow { id: string; stage: string; result: 'pass' | 'fail' | 'done' | null; data: Record<string, unknown>; at: string; batch_id?: string | null; /** who signed */ by?: string | null }
-export interface LeakRow { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_torr: number; laps: number[]; at: string; by?: string | null; /** 0147: prep before a cycle */ batch_id?: string | null }
+export interface LeakRow { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_torr: number; laps: number[]; at: string; /** 0186 */ end_torr?: number | null; total_s?: number | null; by?: string | null; /** 0147: prep before a cycle */ batch_id?: string | null }
 export interface Reading { id: string; taken_at: string; record_type: string; [k: string]: unknown }
 export interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area: string | null; area_sort: number | null;
   state: MState; since: string; down_reason: string | null; checklist_run_id: string | null; checklist_done: number[]; checklist_complete: boolean | null;
@@ -77,11 +80,11 @@ export interface Floor { server_time: string; machines: Machine[]; /** batches n
 /** origin (seeds only): set when the seed came from the lab — sliced or seed removed (owner 06-12-2026); purchased seeds have none */
 export type PieceRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, origin?: string | null,
   /** the batch it grew in (0123): machine code + run name, both may be null */ machine?: string | null, run?: string | null, /** colour code (0166) */ colour?: string | null];
-export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[]; /** finished blocks (batch ended, not issued): may go to the laser, e.g. to be cut (owner 09-12-2026) */ finished?: PieceRow[] }
+export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[]; /** REJECT because they came out of a trial run (0209) */ trial_reject?: string[]; /** finished blocks (batch ended, not issued): may go to the laser, e.g. to be cut (owner 09-12-2026) */ finished?: PieceRow[] }
 
 /** What a batch weighs before its first cycle: the total entered when it was made, else the sum of its pieces; null = not known (server: batch_weight_now, 0160). */
 export const loadedWeight = (b: Pick<Batch, 'weight_now' | 'total_weight' | 'cells'>): number | null =>
-  Number(b.weight_now) || Number(b.total_weight) || b.cells.reduce((s, c) => s + Number(c.start_weight ?? 0), 0) || null;
+  Number(b.weight_now) || Number(b.total_weight) || (b.cells ?? []).reduce((s, c) => s + Number(c.start_weight ?? 0), 0) || null;
 
 /** Apply queued (unsynced) actions on top of the server snapshot. Mirrors the server rules closely enough for display. */
 export function project(base: Floor, items: OutboxItem[]): Floor {
@@ -90,8 +93,8 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
   f.batches ??= [];   // snapshots saved by an older app have no batches list
   const byId = new Map(f.machines.map((m) => [m.id, m]));
   const newBatch = (p: Record<string, any>, at: string): Batch => ({ id: p.batch_id, batch_no: null, seed_size: p.seed_size, holder_size: p.holder_size, // eslint-disable-line @typescript-eslint/no-explicit-any
-    recipe: f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null, moly_stacking_text: p.moly_stacking_text ?? null, status: 'loaded', total_pieces: p.cells.length,
-    total_weight: p.total_weight ?? p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, layout: p.layout ?? null, layout_version: 0, cycles_done: 0, history_last: p.history_last ?? null, last_cycle: null, machine: null, loaded_at: at, held_by: null,
+    recipe: f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null, moly_stacking_text: p.moly_stacking_text ?? null, status: 'loaded', total_pieces: (p.cells ?? []).length,
+    total_weight: p.total_weight ?? (p.cells ?? []).reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells ?? [], layout: p.layout ?? null, layout_version: 0, cycles_done: 0, history_last: p.history_last ?? null, last_cycle: null, machine: null, loaded_at: at, held_by: null,
     ident_machine: p.ident_run ? f.machines.find((x) => x.id === (p.machine_id ?? p.ident_machine_id))?.code ?? null : null, ident_run: p.ident_run ? String(p.ident_run).trim().toUpperCase() : null });
   const usedMolies = new Set<string>();
   for (const it of items) {
@@ -129,19 +132,33 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         const pick = new Set<number>(p.cells ?? []);
         route.at = 'polish'; route.steps = [...route.steps, { dept: 'polish', what: p.summary ?? `${p.sides} side${p.sides > 1 ? 's' : ''}`, out_at: it.device_time, back_at: null }];
         route.polish_job = { id: p.job_id, sides: p.sides, issued_at: it.device_time, to: null,
-          cells: b.cells.filter((c) => !pick.size || pick.has(c.cell_no)).map((c) => ({ cell_no: c.cell_no, piece_no: c.piece_no, before: now[String(c.cell_no)] ?? null })) };
+          cells: (b.cells ?? []).filter((c) => !pick.size || pick.has(c.cell_no)).map((c) => ({ cell_no: c.cell_no, piece_no: c.piece_no, before: now[String(c.cell_no)] ?? null })) };
       } else if (it.kind === 'polish.cancel') {
         route.at = 'lab'; route.polish_job = null; route.steps = route.steps.filter((x) => !(x.dept === 'polish' && !x.back_at));   // cancelled: not a polish step
       } else {
         for (const r of p.rows ?? []) { if (r.hold) heldNow.add(r.cell_no); else now[String(r.cell_no)] = r.after; }
         // only some pieces went back (0173): the others are still at polish
-        const left = Array.isArray(p.cells) && p.cells.length ? (route.polish_job?.cells ?? []).filter((c) => !p.cells.includes(c.cell_no)) : [];
+        const left = Array.isArray(p.cells) && (p.cells ?? []).length ? (route.polish_job?.cells ?? []).filter((c) => !(p.cells ?? []).includes(c.cell_no)) : [];
         if (left.length) route.polish_job = { ...route.polish_job!, cells: left };
         else { route.at = 'lab'; route.polish_job = null; route.steps = route.steps.map((x) => (x.dept === 'polish' && !x.back_at ? { ...x, back_at: it.device_time } : x)); }
       }
-      b.cells = b.cells.filter((c) => !heldNow.has(c.cell_no)); b.total_pieces = b.cells.length;
+      b.cells = (b.cells ?? []).filter((c) => !heldNow.has(c.cell_no)); b.total_pieces = (b.cells ?? []).length;
       for (const n of heldNow) delete now[String(n)];
       b.now_heights = now; b.route = route; continue;
+    }
+    // 0206: pieces of a waiting batch taken into another one leave it
+    if (it.kind === 'batch.load' && Array.isArray(p.take)) for (const b of f.batches) { b.cells = (b.cells ?? []).filter((c) => !p.take.includes(c.piece_id)); b.total_pieces = (b.cells ?? []).length; }
+    // the next cycle of a waiting batch (0206): held pieces leave it, added ones join it, heights and weight are in
+    if (it.kind === 'batch.next') {
+      const b = f.batches.find((x) => x.id === p.batch_id); if (!b) continue;
+      const out = new Set((p.hold ?? []).map((h: { piece_id: string }) => h.piece_id)); const h: Record<string, number> = p.heights ?? {};
+      const at = new Map(((p.cells ?? []) as { piece_id: string; row: number; col: number; x: number; y: number }[]).map((c) => [c.piece_id, c])); let no = Math.max(0, ...(b.cells ?? []).map((c) => c.cell_no));
+      b.cells = [...(b.cells ?? []).filter((c) => !out.has(c.piece_id)), ...((p.add ?? []) as { piece_type: 'seed' | 'block'; piece_id: string; piece_no: string }[]).filter((a) => !(b.cells ?? []).some((c) => c.piece_id === a.piece_id))
+        .map((a) => ({ cell_no: ++no, row: 0, col: 0, piece_type: a.piece_type, piece_id: a.piece_id, piece_no: a.piece_no, start_weight: null, start_width: null, start_height: h[a.piece_id] ?? null }))]
+        .map((c) => { const to = c.piece_id ? at.get(c.piece_id) : null; return to ? { ...c, row: to.row, col: to.col, x: to.x, y: to.y } : c; });
+      if (p.layout) b.layout = p.layout as Layout; if (!(Number(b.holder_size) > 0) && Number(p.holder_size) > 0) b.holder_size = Number(p.holder_size); b.total_pieces = (b.cells ?? []).length;
+      b.now_heights = Object.fromEntries((b.cells ?? []).flatMap((c) => (c.piece_id && h[c.piece_id] != null ? [[String(c.cell_no), h[c.piece_id]]] : [])));
+      b.continued = { at: it.device_time, weight: p.total_weight, held: out.size }; b.weight_now = p.total_weight; continue;
     }
     if (it.kind === 'batch.load' && !p.machine_id) {   // made in the Batches area: waits for a machine
       { const im = byId.get(p.ident_machine_id); const sq = im ? runSeq(im.code, p.ident_run) : null; if (im && sq) im.runs_this_month = Math.max(im.runs_this_month, sq); }
@@ -178,9 +195,9 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         const sh: Record<string, number | null> = {};
         if (m.batch) {   // hold / add pcs at a re-growth (owner 02-12-2026)
           const held = new Set((p.hold ?? []).map((h: { cell_no: number }) => h.cell_no));
-          const keep = m.batch.cells.filter((c) => !held.has(c.cell_no)); const adds = (p.add ?? []) as { row: number; col: number; x?: number; y?: number; piece_type: 'seed' | 'block'; piece_no: string; start: number | null; weight: number | null; width: number | null }[];
+          const keep = (m.batch.cells ?? []).filter((c) => !held.has(c.cell_no)); const adds = (p.add ?? []) as { row: number; col: number; x?: number; y?: number; piece_type: 'seed' | 'block'; piece_no: string; start: number | null; weight: number | null; width: number | null }[];
           if (adds.length) {   // an added piece takes its place in the order, as on the server (0153)
-            const old = { ...given }; for (const k of Object.keys(given)) delete given[k]; const next = Math.max(0, ...m.batch.cells.map((c) => c.cell_no));
+            const old = { ...given }; for (const k of Object.keys(given)) delete given[k]; const next = Math.max(0, ...(m.batch.cells ?? []).map((c) => c.cell_no));
             const all = numberCells([...keep.map((c) => ({ ...c, was: c.cell_no })), ...adds.map((a, i) => ({ cell_no: 0, was: next + i + 1, row: a.row, col: a.col, x: a.x, y: a.y, piece_type: a.piece_type, piece_no: a.piece_no, start_weight: a.weight, start_width: a.width, start_height: a.start }))]);
             const moved = Object.fromEntries(all.map((c) => [String(c.was), String(c.cell_no)]));
             for (const [k, v] of Object.entries(old)) if (moved[k]) given[moved[k]] = v;
@@ -189,8 +206,8 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
           } else m.batch.cells = keep;
           if (Array.isArray(p.cells) && p.layout) {   // re-packed at the start (0162): new places, same numbers
             const to = new Map((p.cells as { cell_id: string; row: number; col: number; x: number; y: number }[]).map((c) => [c.cell_id, c]));
-            m.batch.cells = m.batch.cells.map((c) => { const t = c.id ? to.get(c.id) : null; return t ? { ...c, row: t.row, col: t.col, x: t.x, y: t.y } : c; }); m.batch.layout = p.layout as Layout; }
-          for (const a of p.add ?? []) given[String(m.batch.cells.find((c) => c.row === a.row && c.col === a.col)!.cell_no)] = a.start;
+            m.batch.cells = (m.batch.cells ?? []).map((c) => { const t = c.id ? to.get(c.id) : null; return t ? { ...c, row: t.row, col: t.col, x: t.x, y: t.y } : c; }); m.batch.layout = p.layout as Layout; }
+          for (const a of p.add ?? []) given[String((m.batch.cells ?? []).find((c) => c.row === a.row && c.col === a.col)!.cell_no)] = a.start;
         }
         for (const c of m.batch?.cells ?? []) sh[String(c.cell_no)] = given[String(c.cell_no)] ?? faced ?? prevFinal?.[String(c.cell_no)] ?? c.start_height;
         const cycNo = nextCycleNo(m.batch); const first = lastCycleNo(m.batch) === 0;   // first here, also when it is cycle 4 of a linked run (0170)
@@ -235,10 +252,15 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       }
       // a report still on this phone (older app) shows on the holder at once, on the piece its number means here
       case 'defect.report': if (m.cycle && !m.cycle.defect_log?.some((r) => r.id === p.report_id)) {
-        const idOf = (n: number) => m.batch?.cells.find((c) => c.cell_no === n)?.id; const ids = (l: unknown) => (Array.isArray(l) ? l : []).map((n) => idOf(Number(n))).filter((x): x is string => !!x);
+        const idOf = (n: number) => (m.batch?.cells ?? []).find((c) => c.cell_no === n)?.id; const ids = (l: unknown) => (Array.isArray(l) ? l : []).map((n) => idOf(Number(n))).filter((x): x is string => !!x);
         const cells: Record<string, string[]> = Object.fromEntries(Object.entries(p.defect_cells ?? {}).map(([k, l]) => [k, ids(l)]));
         const named = new Set(Object.values(cells).flat()); const any = ids(p.cells).filter((x) => !named.has(x)); if (any.length) cells.any = any;
         m.cycle.defect_log = [...(m.cycle.defect_log ?? []), { id: String(p.report_id), at: it.device_time, by: null, defects: p.defects ?? {}, cells, note: p.note ?? null, waiting: it.status !== 'sent' }]; } break;
+      case 'admin.override': if (p.kind === 'shutdown_at' && m.cycle?.shutdown_at) { const at = String(p.value); m.cycle.shutdown_at = at;   // 0189: the frozen hours follow at once
+        m.cycle.segments = m.cycle.segments?.map((g) => (g.end_reason === 'shutdown' ? { ...g, end_at: at } : g)); m.cycle.shutdown_edit = { at: it.device_time, by: null }; }
+        else if ((p.kind === 'pause_at' || p.kind === 'resume_at') && m.cycle) { const at = String(p.value), seq = Number(p.segment);   // 0195
+          m.cycle.segments = withMoved(m.cycle, seq, p.kind, at).segments;
+          m.cycle.segment_edits = [...(m.cycle.segment_edits ?? []), { field: `${p.kind === 'pause_at' ? 'pause' : 'resume'}:${seq}`, at, by: null }]; } break;
       case 'machine.down': m.state = 'down'; m.down_reason = p.reason; m.since = it.device_time; break;
       case 'machine.up': m.state = 'prep_needed'; m.down_reason = null; m.since = it.device_time; break;
       case 'maintenance.start': m.state = 'down'; m.down_reason = String(p.down_text ?? p.reason ?? 'Maintenance'); m.since = it.device_time; break;
@@ -277,19 +299,21 @@ export function depositionArea(pieces: { length?: number | null; width?: number 
 export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pieces | null {
   if (!pieces) return null;
   const used = new Set<string>();
-  for (const it of items) if (it.kind === 'batch.load') for (const c of (it.payload as { cells: { piece_id: string }[] }).cells) used.add(c.piece_id);
+  for (const it of items) if (it.kind === 'batch.load') for (const c of ((it.payload as { cells: { piece_id: string }[] }).cells ?? [])) used.add(c.piece_id);
+  for (const it of items) if (it.kind === 'batch.next') for (const c of (it.payload as { add?: { piece_id: string }[] }).add ?? []) used.add(c.piece_id);
   for (const it of items) if (it.kind === 'laser.issue') for (const c of (it.payload as { pieces?: { piece_id: string }[] }).pieces ?? []) used.add(c.piece_id);   // at the laser (seeds for repair)
   for (const it of items) if (it.kind === 'polish.issue') for (const c of (it.payload as { pieces?: { piece_id: string }[] }).pieces ?? []) used.add(c.piece_id);   // at polish
-  return { seeds: pieces.seeds.filter((r) => !used.has(r[0])), blocks: pieces.blocks.filter((r) => !used.has(r[0])), finished: (pieces.finished ?? []).filter((r) => !used.has(r[0])) };
+  return { ...pieces, seeds: pieces.seeds.filter((r) => !used.has(r[0])), blocks: pieces.blocks.filter((r) => !used.has(r[0])), finished: (pieces.finished ?? []).filter((r) => !used.has(r[0])) };
 }
 
 // the list of every seed / block in stock is big (thousands of rows): fetched after a save (force) or when older than 3 minutes,
 // not with every floor refresh (owner 09-12-2026: fast app, little load on the server)
 const PIECES_MS = 3 * 60_000; let piecesAt = 0;
 /** The server sends `cells: null` for a batch with no loose pieces (a grown chocolate, PEARL-CVD-F/H 21-12-2026: /batches crashed).
- *  Screens read b.cells everywhere, so make it [] once, here, for the fresh and the saved copy. */
+ *  Screens read b.cells everywhere, so make it [] once, here, for the fresh and the saved copy.
+ *  Same for an issued polish job with no piece rows (route.polish_job.cells null, PEARL-CVD-V 01-01-2027: /batches crashed). */
 export function normFloor(f: Floor): Floor {
-  for (const b of f.batches ?? []) b.cells ??= [];
+  for (const b of f.batches ?? []) { b.cells ??= []; if (b.route?.polish_job) b.route.polish_job.cells ??= []; }
   for (const m of f.machines ?? []) if (m.batch) m.batch.cells ??= [];
   return f;
 }
@@ -359,7 +383,14 @@ export function useFloor() {
     const stop = poll(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 60_000);
     return () => { un1(); listeners.delete(show); stop(); clearTimeout(t2); };
   }, []);
-  return { floor, pieces, cached, fresh, refresh: refreshFloor };
+  // 0193: an Owner who has not unlocked gets no recipe name from any screen that reads the floor
+  const hidden = useRecipesHidden();
+  const shown = useMemo(() => (hidden && floor ? withoutRecipes(floor) : floor), [floor, hidden]);
+  return { floor: shown, pieces, cached, fresh, refresh: refreshFloor };
+}
+export function withoutRecipes(f: Floor): Floor {
+  const bare = <T extends Batch | null | undefined>(b: T): T => (b ? { ...b, recipe: null, recipe_changes: null } : b);
+  return { ...f, recipes: [], machines: f.machines.map((m) => (m.batch ? { ...m, batch: bare(m.batch) } : m)), ...(f.batches ? { batches: f.batches.map((b) => bare(b)) } : {}) };
 }
 
 /** The server said no (or could not be reached): the screen keeps its form (the caller's `done()` is not reached). */
@@ -374,7 +405,7 @@ export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
-  const said = /^(?:SIZE_REQUIRED|FINAL_SIZE_MISSING|NOTHING_TO_PLACE|NOT_RECEIVED_YET|APPROVER_REQUIRED|NOT_YOUR_OWN|SIDE_REQUIRED|APPROVAL_NEEDED|APPROVE_IT|NOT_APPROVED|KERF|UNIT_MISTAKE|TARGET_HEIGHT|ONE_LOT_PER_SEND|HOLD_ONLY_IN_BATCH|SLICE_NOT_ISSUED|AT_LEAST_ONE_SLICE_REQUIRED|UNKNOWN_CELL|ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|PACKET_FIRST|TOO_MANY_LOTS|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|HOLDER_IS_NOT_THE_MOLY|MOLY_NO_DIAMETER|MOLY_WRONG_SIZE|NO_WHOLE_CHOCOLATE|JOB_CLOSED|LASER_ALREADY_ISSUED|LASER_PLAN_ROLE|POLISH_SIDE|PROCESS_REQUIRED|SR_TARGET|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|FIX_[A-Z_]+|PIECE_BUSY|UNKNOWN_MOLY|MOLY_ON_A_BATCH|MOLY_NOT_AVAILABLE|RUN_NAME_TAKEN|START_HAS_RESULT|START_TOO_OLD|BATCH_HAS_GROWN|BATCH_NOT_WAITING|NO_CYCLE_YET|CYCLE_NOT_FOUND|HISTORY_LOOP|HISTORY_EMPTY|HISTORY_LATER|SHEET_[A-Z_]+|ARCHIVE_[A-Z]+|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|WEIGHT_TOO_HIGH|POLISH_JOB_IS_[A-Z]+|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING|NOT_IN_MAINTENANCE|NOTHING_TO_SAVE|DONOR_REQUIRED|PART_REQUIRED|PART_NOT_FOUND|PART_ALREADY_HERE|PART_NOT_THERE|PART_ON_OTHER_MACHINE|PART_AT_REPAIR|ALREADY_AT_REPAIR|CHALLAN_NO_WRONG|CHALLAN_NO_TAKEN|NO_PARTS|ACID_BOILING_PENDING|TOO_NEW_FOR_BACKLOG|ON_A_LASER_JOB|CHOCOLATE_[A-Z_]+|UNKNOWN_CHOCOLATE|ALREADY_RECONCILED|NO_FINISHED_CYCLE|GROWN_AGAIN|NO_PIECES_RECORDED|CHOOSE_WHAT_WAS_DONE|SEED_COUNT_REQUIRED|CHECK_THE_WEIGHT|CHECK_THE_HEIGHT|BACKLOG_CHANGED) \(([\s\S]+)\)$/.exec(reason.trim());
+  const said = /^(?:BOX_RULE|REASON_NAME_REQUIRED|REASON_NAME_TOO_LONG|REASON_CODE_TOO_LONG|REASON_NAME_TAKEN|UNKNOWN_REASON|CHIP_[A-Z_]+|UNKNOWN_CHIP|SIZE_REQUIRED|FINAL_SIZE_MISSING|NOTHING_TO_PLACE|NOT_RECEIVED_YET|APPROVER_REQUIRED|NOT_YOUR_OWN|SIDE_REQUIRED|APPROVAL_NEEDED|APPROVE_IT|NOT_APPROVED|KERF|UNIT_MISTAKE|TARGET_HEIGHT|ONE_LOT_PER_SEND|HOLD_ONLY_IN_BATCH|SLICE_NOT_ISSUED|AT_LEAST_ONE_SLICE_REQUIRED|UNKNOWN_CELL|ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|PACKET_FIRST|TOO_MANY_LOTS|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|HOLDER_IS_NOT_THE_MOLY|MOLY_NO_DIAMETER|MOLY_WRONG_SIZE|NO_WHOLE_CHOCOLATE|JOB_CLOSED|LASER_ALREADY_ISSUED|LASER_PLAN_ROLE|POLISH_SIDE|PROCESS_REQUIRED|SR_TARGET|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|FIX_[A-Z_]+|PIECE_BUSY|UNKNOWN_MOLY|MOLY_ON_A_BATCH|MOLY_NOT_AVAILABLE|RUN_NAME_TAKEN|START_HAS_RESULT|START_TOO_OLD|BATCH_HAS_GROWN|BATCH_NOT_WAITING|NO_CYCLE_YET|CYCLE_NOT_FOUND|HISTORY_LOOP|HISTORY_EMPTY|HISTORY_LATER|SHEET_[A-Z_]+|ARCHIVE_[A-Z]+|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|WEIGHT_TOO_HIGH|POLISH_JOB_IS_[A-Z]+|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING|NOT_IN_MAINTENANCE|NOTHING_TO_SAVE|DONOR_REQUIRED|PART_REQUIRED|PART_NOT_FOUND|PART_ALREADY_HERE|PART_NOT_THERE|PART_ON_OTHER_MACHINE|PART_AT_REPAIR|ALREADY_AT_REPAIR|CHALLAN_NO_WRONG|CHALLAN_NO_TAKEN|NO_PARTS|ACID_BOILING_PENDING|TOO_NEW_FOR_BACKLOG|ON_A_LASER_JOB|CHOCOLATE_[A-Z_]+|UNKNOWN_CHOCOLATE|ALREADY_RECONCILED|NO_FINISHED_CYCLE|GROWN_AGAIN|NO_PIECES_RECORDED|CHOOSE_WHAT_WAS_DONE|SEED_COUNT_REQUIRED|CHECK_THE_WEIGHT|CHECK_THE_HEIGHT|BACKLOG_CHANGED) \(([\s\S]+)\)$/.exec(reason.trim());
   if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
   const plain = /^(UNKNOWN_BATCH|AT_LASER|ALREADY_AT_POLISH|UNKNOWN_PIECE)$/.exec(reason.trim());
   if (plain) return { UNKNOWN_BATCH: 'This batch is not there any more. Go back and pick it again.', AT_LASER: 'Receive the pieces from the laser first.', ALREADY_AT_POLISH: 'Receive the pieces from polish first.', UNKNOWN_PIECE: 'This piece is not there any more. Go back and pick it again.' }[plain[1]]!;
@@ -466,7 +497,9 @@ export async function actMany(list: { kind: string; payload: Record<string, unkn
     void Promise.all([refreshFloor(true), refreshLaser(true), refreshUtility(true)]);
     const bad = items.map((x) => res!.find((r) => r.client_id === x.item.client_id)).find((r) => !r || r.status !== 'applied');
     if (bad !== undefined) fail(bad ? refusedText(bad.error ?? bad.status) : CONNECTION_LOST, bad?.error ?? 'NO_ANSWER');
-    announce({ level: 'big', title, state: 'confirmed' });
+    // a failed leak test says so on the card, not "1 task signed" (owner 28-12-2026)
+    const leak = list.find((x) => x.kind === 'leak.test' && x.payload.result === 'fail');
+    announce({ ...(leak ? ackFor(leak.kind, leak.payload)! : { level: 'big' as const, title }), state: 'confirmed' });
   } finally { saving(false); }
 }
 
@@ -520,6 +553,12 @@ export function depositionHours(c: Pick<Cycle, 'start_at' | 'shutdown_at' | 'seg
   const segs = c.segments?.length ? c.segments : [{ start_at: c.start_at, end_at: null }];
   return segs.reduce((h, g) => h + Math.max(0, Math.min(g.end_at ? Date.parse(g.end_at) : stop, stop) - Date.parse(g.start_at)), 0) / 3_600_000;
 }
+/** 0195: the run with one pause (end of segment `seq`) or its resume (start of the next) moved to `iso` */
+export function withMoved<T extends Pick<Cycle, 'segments'>>(c: T, seq: number, kind: 'pause_at' | 'resume_at', iso: string): T {
+  const i = c.segments?.findIndex((g) => g.seq === seq) ?? -1;
+  if (i < 0) return c;
+  return { ...c, segments: c.segments!.map((g, k) => (kind === 'pause_at' && k === i ? { ...g, end_at: iso } : kind === 'resume_at' && k === i + 1 ? { ...g, start_at: iso } : g)) };
+}
 /** an accidental stop is open: the last methane segment ended by 'stop' and no resume yet */
 export const stoppedSince = (c: Pick<Cycle, 'segments' | 'shutdown_at'> | null | undefined) => {
   const g = c?.segments?.[c.segments.length - 1]; return !c?.shutdown_at && g?.end_reason === 'stop' && g.end_at ? g.end_at : null;
@@ -539,7 +578,7 @@ export const whyNotContinue = (b: Batch): string | null => b.held_by ? `It is on
   : !(b.cycles_done > 0) || !b.last_cycle ? 'No cycle of it is finished yet, so there is nothing to continue.'
   : b.final || b.last_cycle.is_final ? 'Its final cycle is done.'
   : (b.route?.at ?? 'lab') !== 'lab' ? `It is at the ${b.route?.at}: receive it back first.`
-  : !Array.isArray(b.cells) || !b.cells.length ? 'It has no pieces on record.' : null;
+  : !Array.isArray(b.cells) || !(b.cells ?? []).length ? 'It has no pieces on record.' : null;
 export const batchTitle = (b: Named | null | undefined, fallback = 'New batch', here?: string | null) => {
   const t = batchTag(b, here ?? b?.last_cycle?.machine);
   return t ? batchName(t.machine, t.run) : b?.batch_no ? batchName(null, b.batch_no) : fallback;

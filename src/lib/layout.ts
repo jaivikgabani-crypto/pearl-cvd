@@ -114,6 +114,8 @@ export const verKey = (key: string, b: Ver) => (layoutVer(b) ? `${key}:v${layout
 export interface DefectRow { id: string; at: string; by: string | null; defects: Record<string, number>; /** defect → piece ids; "any" = marked without naming the defect */ cells: Record<string, string[]>; note: string | null; /** still on this phone */ waiting?: boolean }
 export interface DefectClear { cell_id: string; defect: string; at: string; by: string | null; note: string | null }
 export const TAG: Record<string, string> = { dots: 'DT', inclusion: 'IN', cloud: 'CL', crack: 'CR', poly: 'PO', move: 'MV', heat: 'HT', colour: 'DL', any: '!' };
+/** the two letters on a piece: a type the Admin added takes its own first two */
+export const tagOf = (k: string) => TAG[ISSUES.find((i) => i.key === k)?.family ?? k] ?? defectLabel(k).slice(0, 2).toUpperCase();
 export const defectLabel = (k: string) => ISSUES.find((i) => i.key === k)?.label ?? (k === 'any' ? 'Marked' : k);
 export const isSerious = (k: string) => !!ISSUES.find((i) => i.key === k)?.serious;
 export interface Seen { key: string; at: string; by: string | null; note: string | null; waiting?: boolean; /** marked "not there" after this report */ cleared?: DefectClear }
@@ -139,7 +141,7 @@ export function pieceStates(c: { defect_log?: DefectRow[] | null; defect_clears?
 export const unplaced = (c: { defect_log?: DefectRow[] | null } | null | undefined) =>
   (c?.defect_log ?? []).flatMap((r) => Object.entries(r?.defects ?? {}).filter(([k, n]) => Number(n) > 0 && !(r.cells?.[k]?.length)).map(([k, n]) => ({ id: `${r.id}-${k}`, text: `${n} ${defectLabel(k)}`, at: r.at, by: r.by })));
 /** what is written in a cell: "CR", or "CR+2" when there is more */
-export const tagText = (keys: string[]) => (keys.length ? `${TAG[keys[0]] ?? keys[0].slice(0, 2).toUpperCase()}${keys.length > 1 ? `+${keys.length - 1}` : ''}` : '');
+export const tagText = (keys: string[]) => (keys.length ? `${tagOf(keys[0])}${keys.length > 1 ? `+${keys.length - 1}` : ''}` : '');
 
 /** a saved holder on a CSS grid (height entry, result): the grid column of each cell in half cells, so a row that sits half a place in is
  *  drawn half a place in. Every cell spans 2 columns. */

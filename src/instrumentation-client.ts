@@ -5,7 +5,7 @@ import { sentryOptions } from '@/lib/sentry';
 
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 if (dsn && typeof window !== 'undefined') {
-  const load = () => void import('@sentry/nextjs').then((Sentry) =>
+  const load = () => void import('@/lib/sentryClient').then((Sentry) =>
     Sentry.init({
       ...sentryOptions(dsn),
       transport: Sentry.makeBrowserOfflineTransport(Sentry.makeFetchTransport),

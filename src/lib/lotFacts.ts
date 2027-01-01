@@ -11,14 +11,15 @@ import type { PolishJob } from './polish';
 import { supabase } from './supabase';
 
 /** what a batch holds now: its heights now (else the last result's), and its weight now */
-export const batchStats = (b: Batch): Stats => ({ pcs: b.cells.length, h: avgOf(b.cells.map((c) => (b.now_heights ?? b.last_cycle?.final_heights ?? {})[String(c.cell_no)] ?? null)),
+export const batchStats = (b: Batch): Stats => ({ pcs: (b.cells ?? []).length, h: avgOf((b.cells ?? []).map((c) => (b.now_heights ?? b.last_cycle?.final_heights ?? {})[String(c.cell_no)] ?? null)),
   ct: b.weight_now ?? b.last_cycle?.output_weight ?? null });
 export const batchFacts = (b: Batch, where?: string | null) => factsText({ ...batchStats(b), where });
 
-/** a laser job: what is still there (pieces inside its chocolates counted), its average height and weight */
-export function laserStats(inputs: LaserInput[], pcs?: (id: string) => number | null): Stats {
-  const n = inputs.map((i) => (i.piece_type === 'block' ? 1 : i.cells?.length || pcs?.(i.piece_id) || null));
-  return { pcs: n.some((x) => x == null) ? null : n.reduce<number>((a, x) => a + x!, 0), h: avgOf(inputs.map((i) => i.height)), ct: sumOf(inputs.map((i) => i.weight)) };
+/** a laser job: what is still there (pieces inside its chocolates counted, every seed and block one piece), its average height and weight.
+ *  `entered` = the ct the job went out with; seeds weighed as one lot have no weight of their own, so it is theirs while all of them are still out */
+export function laserStats(inputs: LaserInput[], pcs?: (id: string) => number | null, entered?: number | null): Stats {
+  const n = inputs.map((i) => (i.piece_type === 'chocolate' ? i.cells?.length || pcs?.(i.piece_id) || null : 1));
+  return { pcs: n.some((x) => x == null) ? null : n.reduce<number>((a, x) => a + x!, 0), h: avgOf(inputs.map((i) => i.height)), ct: Number(entered) > 0 ? Number(entered) : sumOf(inputs.map((i) => i.weight)) };
 }
 /** a polish job: the pieces not held; the height after polish when it is measured, else before */
 export function polishStats(j: PolishJob): Stats {

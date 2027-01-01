@@ -22,7 +22,7 @@ import { useSeedState } from '@/lib/seedState';
 import OpenJobCard, { useOpenJob } from '@/components/OpenJobCard';
 import { SeedStartLine, useSeedStarts } from '@/components/SeedStart';
 import { usePinGate } from '@/components/SignOff';
-import { act, type Batch, batchWhere, depositionHours, type FormerNo, formerList, hhmm, hoursSince, type Machine, STATE_LABEL, useFloor, batchHint, batchTitle, lastCycleNo } from '@/lib/floor';
+import { act, type Batch, batchWhere, depositionHours, type FormerNo, formerList, hhmm, hoursSince, type Machine, STATE_LABEL, useFloor, batchHint, batchTitle, lastCycleNo, nextCycleNo } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { ensurePhotosUploaded, photoLinks, photoUrl, savePhoto } from '@/lib/photos';
@@ -117,13 +117,15 @@ function BatchInner() {
   const mc = m?.code ?? bat?.last_cycle?.machine ?? d?.machine ?? named?.ident_machine ?? null;
   const runNo = batchTag(named, mc)?.run ?? ((run ? m!.cycle!.run_no : bat?.last_cycle?.run_no) || null);
 
+  // the next cycle once saved in Make a batch is the one staged: the title says C2, not the C1 that ended (31-12-2026)
+  const title = bat ? { ...batchHint(bat, m), ...(bat.continued && !run ? { cycle: nextCycleNo(bat) } : {}) } : null;
   const card = floor ? flowCards(floor).find((c) => c.batch.id === id) ?? null : null;
   const stage = card ? STAGES.find((x) => x.k === card.stage) : null;
   const waitH = hoursSince(card?.since ?? null);
   const cropable = (d?.photos ?? []).filter((p) => p.kind === 'plotting' || p.kind === 'result_growth').sort((a, b) => b.taken_at.localeCompare(a.taken_at));
 
   return (
-    <Page back title={bat ? <PeCode no={bat.batch_no} hint={batchHint(bat, m)} now serial={false} /> : <PeCode no={batchNo} hint={{ kind: 'batch', machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo, on: mc }} now serial={false} />} sub={[batchNo, wasText].filter(Boolean).join(' · ')}
+    <Page back title={bat ? <PeCode no={bat.batch_no} hint={title!} now serial={false} /> : <PeCode no={batchNo} hint={{ kind: 'batch', machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo, on: mc }} now serial={false} />} sub={[batchNo, wasText].filter(Boolean).join(' · ')}
       meta={<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">{(stage?.label ?? d?.status) && <Pill tone="blue">{stage?.label ?? d?.status}</Pill>}
         <span className="text-xs tabular-nums text-slate-600">{[`${inMachine.length || bat?.total_pieces || 0} pcs`, h != null && `h ${h.toFixed(2)} mm`, ct > 0 && `${ct.toFixed(2)} ct`].filter(Boolean).join(' · ')}</span></div>}>
       {/* 0. the photos first (owner 16-12-2026, photo-first): whole, never cropped again; none → no strip */}
@@ -209,6 +211,7 @@ function BatchInner() {
         {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}
         {/* only when this batch has pieces in the hold box (owner 16-12-2026); /hold itself stays under More */}
         {held > 0 && can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box ({held} held)</a>}
+        {held > 0 && (can('admin.manage') || can('floor.start_cycle')) && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold/custody">Hand over held pieces</a>}
         {wait && wait.cycles_done > 0 && !wait.last_cycle?.is_final && !wait.last_cycle?.final_pending && (wait.route?.at ?? 'lab') === 'lab' && can('final.record') && <FinishBatch b={wait} />}
       </div>
       <LeakHistory batchId={id} title="Leak tests · this batch" />
@@ -246,7 +249,7 @@ function NextStep({ b, m, wait, card, waitH, free, id, can, laserJob }: { b: Bat
     if (r?.at === 'lab' && !r.acid && pieces && polishBack && !lc?.is_final && can('polish.work')) acts.push({ label: 'Polish again', href: `/polish?batch=${wait.id}` });
     // short cycle: the loose blocks can go to the laser too (optional, owner 06-12-2026); they come back to this batch
     // separated pieces can go to the laser again (side DLC, facing…) after a first laser trip (owner 09-12-2026: "not able to issue to laser")
-    if (pieces && r?.at === 'lab' && !r.acid && !lc?.is_final && wait.cells.some((c) => c.piece_type === 'block' && c.piece_id) && can('laser.issue'))
+    if (pieces && r?.at === 'lab' && !r.acid && !lc?.is_final && (wait.cells ?? []).some((c) => c.piece_type === 'block' && c.piece_id) && can('laser.issue'))
       acts.push({ label: laserBack ? 'Send pieces to laser again' : 'Send pieces to laser (optional)', href: `/laser?pieces=${wait.id}` });
     if (lc?.is_final && (can('final.record') || can('owner.issue'))) acts.push({ label: 'Final details · issue', href: '/final' });
   }

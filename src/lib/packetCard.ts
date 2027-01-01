@@ -13,6 +13,6 @@ export const pktCt = (p: Pick<PacketBrief, 'ct' | 'about'>) => (p.ct == null ? '
 export const pktHeight = (p: Pick<PacketBrief, 'avg_h'>) => (p.avg_h ? `avg ${Math.round(Number(p.avg_h) * 1000)} µm` : null);
 export const pktPcs = (p: Pick<PacketBrief, 'pcs' | 'holds'>) => `${p.pcs} ${p.pcs === 1 ? p.holds.slice(0, -1) : p.holds}`;
 /** its label (62 × 29 mm), printed again with today's figures */
-export function briefLabel(p: PacketBrief, i: PacketInfo | null | undefined): PktLabel {
-  return { no: p.no, code: packetTitle(i, p.no), qr: p.no, pcs: p.pcs, ct: p.ct ?? null, about: p.about, avgH: p.avg_h ?? null, kind: p.holds, run: i?.run ?? null, machine: i?.machine ?? null, tag: p.parent ? `Part of ${p.parent}` : '' };
+export function briefLabel(p: PacketBrief, i: PacketInfo | null | undefined, job?: string | null): PktLabel {
+  return { no: p.no, code: packetTitle(i, p.no), qr: p.no, pcs: p.pcs, ct: p.ct ?? null, about: p.about, avgH: p.avg_h ?? null, kind: p.holds, run: i?.run ?? null, machine: i?.machine ?? null, tag: p.parent ? `Part of ${p.parent}` : '', ...(job ? { job } : {}) };
 }

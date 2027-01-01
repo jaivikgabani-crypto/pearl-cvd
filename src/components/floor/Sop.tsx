@@ -19,10 +19,11 @@ import { downText } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
-import { after, backlogOn, cleaningSigners, fmtSec, isPlainAdmin, lapSeconds, LAPS, lastOf, leakNumbers, leakRate, leakTargets, loadLeakMode, loadTimed, loadWatch, parseTorr, saveLeakMode, saveTimed,
+import { after, backlogOn, cleaningSigners, fmtSec, isPlainAdmin, lapSeconds, LAPS, lastOf, leakNumbers, leakTargets, loadLeakMode, loadTimed, loadWatch, parseTorr, saveLeakMode, saveTimed,
   saveWatch, setBacklog, TIMED_DEFAULT_MIN, torr, torrU, type TimedWatch, type Watch } from '@/lib/sop';
 import { useNumKeys } from '@/lib/numkeys';
 import { RAIL, type RailStep, signText } from '@/lib/prepFlow';
+import { describeSaved, FAILED, judgeLaps, judgeTimed, LAP1_MIN_S, lapProblem, leakFailure, mtorrRate, phaseName, rateU, type Verdict } from '@/lib/leakRules';
 
 const btn = 'press h-12 rounded-xl px-4 font-semibold disabled:opacity-50';
 const chip = (on: boolean) => `min-h-11 rounded-full px-3 text-sm font-semibold ring-1 ring-inset ${on ? 'ui-picked' : 'bg-white text-slate-800 ring-slate-300'}`;
@@ -58,15 +59,30 @@ function useWatch(machineId: string, phase: 'pre' | 'post') {
   const [w, setW] = useState<Watch | null>(() => (typeof window === 'undefined' ? null : loadWatch(machineId, phase)));
   return [w, (x: Watch | null) => { setW(x); saveWatch(machineId, phase, x); }] as const;
 }
-const leakItem = (m: Machine, phase: 'pre' | 'post', w: Watch, cycleId?: string | null, batchId?: string | null): Item => ({ kind: 'leak.test', payload: {
+/** lap seconds as they are saved (0.1 s): the rules judge the same numbers the history shows */
+const savedLaps = (w: Watch) => lapSeconds(w).map((s) => Math.round(s * 10) / 10);
+/** the verdict of what is on the phone: the rules decide; the operator can only add a Fail, never turn one into a Pass */
+const lapVerdict = (w: Watch) => judgeLaps(savedLaps(w), w.result === 'fail');
+const leakItem = (m: Machine, phase: 'pre' | 'post', w: Watch, cycleId?: string | null, batchId?: string | null): Item => { const v = lapVerdict(w)!; return { kind: 'leak.test', payload: {
   test_id: w.id ?? uuid(), machine_id: m.id, cycle_id: cycleId ?? null, batch_id: batchId ?? null, phase, start_torr: w.startTorr,
-  laps: lapSeconds(w).map((s) => Math.round(s * 10) / 10), result: w.result, started_at: new Date(w.startedAt).toISOString() } });
+  laps: savedLaps(w), result: v.result, started_at: new Date(w.startedAt).toISOString(),
+  note: `3-Lap · ${rateU(v.rate)}${v.reason ? ` · ${v.reason}` : ''}`, rate_mtorr: v.rate, reason: v.reason } }; };
 /** seconds a timed test ran: start → end pressure taken (an Admin entering old values directly: the planned minutes) */
 const timedSecs = (w: TimedWatch) => Math.round(w.endedAt && w.endedAt > w.startedAt ? (w.endedAt - w.startedAt) / 1000 : w.minutes * 60);
-const timedItem = (m: Machine, phase: 'pre' | 'post', w: TimedWatch, cycleId?: string | null, batchId?: string | null): Item => ({ kind: 'leak.test', payload: {
+const timedVerdict = (w: TimedWatch) => (w.endTorr == null ? null : judgeTimed(w.startTorr, w.endTorr, timedSecs(w), w.result === 'fail'));
+const timedItem = (m: Machine, phase: 'pre' | 'post', w: TimedWatch, cycleId?: string | null, batchId?: string | null): Item => { const v = timedVerdict(w)!; return { kind: 'leak.test', payload: {
   test_id: w.id ?? uuid(), machine_id: m.id, cycle_id: cycleId ?? null, batch_id: batchId ?? null, phase, mode: 'timed', start_torr: w.startTorr, end_torr: w.endTorr,
-  total_s: timedSecs(w), minutes: w.minutes, laps: [], result: w.result, started_at: new Date(w.startedAt).toISOString(),
-  note: `Timed Δ · ${Math.round(timedSecs(w) / 6) / 10} min · Δ ${torrU((w.endTorr ?? 0) - w.startTorr)} · ${torr(leakRate((w.endTorr ?? 0) - w.startTorr, timedSecs(w)))} Torr/min` } });
+  total_s: timedSecs(w), minutes: w.minutes, laps: [], result: v.result, started_at: new Date(w.startedAt).toISOString(),
+  note: `Timed Δ · ${Math.round(timedSecs(w) / 6) / 10} min · Δ ${torrU((w.endTorr ?? 0) - w.startTorr)} · ${rateU(v.rate)}${v.reason ? ` · ${v.reason}` : ''}`, rate_mtorr: v.rate, reason: v.reason } }; };
+
+/** what the operator sees the moment the test is decided */
+function VerdictCard({ v, name }: { v: Verdict; name: string }) {
+  if (v.result === 'pass') return <p className="rounded-xl bg-emerald-500/10 px-3 py-2 text-sm font-semibold text-emerald-800" role="status">{name} PASS · {rateU(v.rate)} · tick it and sign</p>;
+  return <div className="space-y-0.5 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800" role="alert">
+    <p className="text-base font-semibold">⚠ {v.headline}</p>
+    <p className="tabular-nums">{name} · {rateU(v.rate)}{v.reason ? ` · ${v.reason}` : ''}</p>
+    <p className="font-medium">Sign it to carry on. Admin and Owner are alerted.</p></div>;
+}
 
 /** a Torr box with the fast shorthand (owner 20-12-2026): "12" → 0.0012, "125" → 0.0125, a typed decimal stays; the value it means shows beside it */
 export function TorrInput({ label, value, onChange, placeholder = '12 or 0.0012' }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
@@ -79,32 +95,34 @@ export function TorrInput({ label, value, onChange, placeholder = '12 or 0.0012'
     <span className="mt-0.5 block text-xs font-normal text-slate-500">No dot: 2 digits = 0.00XX, 3 digits = 0.0XXX</span></label>);
 }
 
-/** 3-lap leak test: starting Torr → Start → one tap per +0.0010 Torr target → PASS / FAIL (or Fail early). Saved when the task is signed. */
+/** 3-lap leak test: starting Torr → Start → one tap per +0.0010 Torr target. The lap rules (0186) decide as each lap is locked; a broken
+ *  lap ends the test there. Saved when the task is signed. */
 function LeakWatch({ w, put, name }: { w: Watch | null; put: (w: Watch | null) => void; name: string }) {
   const [start, setStart] = useState(''); const st = parseTorr(start);
-  const running = !!w && !w.result && w.laps.length < LAPS; const now = useNow(running);
+  const v = w ? lapVerdict(w) : null;
+  const running = !!w && !v; const now = useNow(running);
   if (!w) return (<div className="space-y-2">
     <TorrInput label="Starting pressure" value={start} onChange={setStart} placeholder="96 or 0.0096" />
     <button type="button" disabled={!(st != null && st > 0)} onClick={() => put({ id: uuid(), startTorr: st!, startedAt: Date.now(), laps: [] })} className={`${btn} w-full btn-liquid `}>Start {name.toLowerCase()} test</button></div>);
-  const laps = lapSeconds(w); const live = running && now ? Math.max(0, now - (w.laps.at(-1) ?? w.startedAt)) / 1000 : null;
+  const laps = lapSeconds(w); const saved = savedLaps(w); const live = running && now ? Math.max(0, now - (w.laps.at(-1) ?? w.startedAt)) / 1000 : null;
   const total = laps.reduce((a, b) => a + b, 0) + (live ?? 0);
   return (<div className="space-y-2">
     <ol className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200" aria-label={`${name} laps`}>
-      {leakTargets(w.startTorr).map(([a, b], i) => <li key={i} className={`flex items-center justify-between px-3 py-2 text-sm ${running && i === w.laps.length ? 'bg-slate-500/10' : ''}`}>
-        <span>Lap {i + 1} · <span className="tabular-nums">{torr(a)} → {torrU(b)}</span></span>
-        <b className="tabular-nums">{i < laps.length ? fmtSec(laps[i]) : running && i === w.laps.length && live != null ? fmtSec(live) : '—'}</b></li>)}
-      <li className="flex items-center justify-between px-3 py-2 text-sm font-semibold"><span>Total{laps.length === LAPS ? ` · ≈ ${torr(leakRate(0.001 * LAPS, total))} Torr/min` : ''}</span><span className="tabular-nums">{fmtSec(total)}</span></li>
+      {leakTargets(w.startTorr).map(([a, b], i) => { const bad = i < laps.length ? lapProblem(saved, i) : null; return <li key={i} className={`px-3 py-2 text-sm ${running && i === w.laps.length ? 'bg-slate-500/10' : ''}`}>
+        <span className="flex items-center justify-between"><span>Lap {i + 1} · <span className="tabular-nums">{torr(a)} → {torrU(b)}</span></span>
+          <b className="tabular-nums">{i < laps.length ? fmtSec(laps[i]) : running && i === w.laps.length && live != null ? fmtSec(live) : '—'}</b></span>
+        {i < laps.length ? <span className={`block text-xs font-semibold ${bad ? 'text-red-800' : 'text-emerald-800'}`}>{bad ? `✗ Failed: ${bad}` : '✓ Lap OK'}</span>
+          : running && i === w.laps.length && <span className="block text-xs text-slate-600">{i ? `Must be longer than lap ${i} (${fmtSec(laps[i - 1])})` : `Must be ${fmtSec(LAP1_MIN_S)} or more`}</span>}</li>; })}
+      <li className="flex items-center justify-between px-3 py-2 text-sm font-semibold"><span>Total{v?.rate != null ? ` · ≈ ${rateU(v.rate)}` : ''}</span><span className="tabular-nums">{fmtSec(total)}</span></li>
     </ol>
-    {w.result ? <p className={`rounded-xl px-3 py-2 text-sm font-semibold ${w.result === 'pass' ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-800'}`}>
-        {name} {w.result.toUpperCase()} · tick it and sign <button type="button" className="ml-2 font-normal underline" onClick={() => put({ ...w, result: undefined })}>change</button></p>
-      : running ? <>
+    {v ? <><VerdictCard v={v} name={name} />
+        {v.result === 'pass' && <button type="button" className="min-h-11 text-sm text-slate-600 underline" onClick={() => put({ ...w, result: 'fail' })}>Mark it failed instead</button>}
+        {w.result === 'fail' && judgeLaps(saved)?.result !== 'fail' && <button type="button" className="min-h-11 text-sm text-slate-600 underline" onClick={() => put({ ...w, result: undefined })}>Undo “failed”</button>}</>
+      : <>
         <button type="button" onClick={() => put({ ...w, laps: [...w.laps, Date.now()] })} className={`${btn} h-16 w-full btn-liquid text-lg `}>
           Reached {torrU(leakTargets(w.startTorr)[w.laps.length][1])} · lock lap {w.laps.length + 1}</button>
-        <button type="button" onClick={() => put({ ...w, result: 'fail' })} className={`${btn} w-full text-red-700 ring-1 ring-inset ring-red-500/30`}>Fail early · vacuum won&apos;t hold</button></>
-      : <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => put({ ...w, result: 'pass' })} className={`${btn} h-14 bg-emerald-700 text-white`}>PASS</button>
-        <button type="button" onClick={() => put({ ...w, result: 'fail' })} className={`${btn} h-14 bg-red-700 text-white`}>FAIL</button></div>}
-    {!w.result && <button type="button" onClick={() => put(null)} className="h-10 w-full text-sm text-slate-600 underline">Start again</button>}
+        <button type="button" onClick={() => put({ ...w, result: 'fail' })} className={`${btn} w-full text-red-700 ring-1 ring-inset ring-red-500/30`}>Fail early · vacuum won&apos;t hold</button></>}
+    <button type="button" onClick={() => put(null)} className="h-10 w-full text-sm text-slate-600 underline">Start again</button>
   </div>);
 }
 
@@ -130,20 +148,20 @@ function TimedLeak({ w, put, name }: { w: TimedWatch | null; put: (w: TimedWatch
     <TorrInput label="End pressure" value={end} onChange={setEnd} placeholder="106 or 0.0106" />
     <button type="button" disabled={!(en != null && en > 0)} onClick={() => put({ ...w, endTorr: en!, endedAt: Date.now() })} className={`${btn} w-full btn-liquid `}>Lock end pressure</button>
     <button type="button" onClick={() => put(null)} className="h-10 w-full text-sm text-slate-600 underline">Start again</button></div>);
-  const secs = timedSecs(w); const delta = (w.endTorr ?? 0) - w.startTorr;
+  const secs = timedSecs(w); const delta = (w.endTorr ?? 0) - w.startTorr; const v = timedVerdict(w);
   return (<div className="space-y-2">
     <dl className="grid grid-cols-3 gap-2 rounded-xl p-3 text-center ring-1 ring-slate-200" aria-label={`${name} timed result`}>
       <div><dt className="text-xs text-slate-600">Δ Torr</dt><dd className="font-semibold tabular-nums">{delta >= 0 ? '+' : ''}{torr(delta)}</dd></div>
       <div><dt className="text-xs text-slate-600">Elapsed</dt><dd className="font-semibold tabular-nums">{Math.round(secs / 6) / 10} min</dd></div>
-      <div><dt className="text-xs text-slate-600">Torr/min</dt><dd className="font-semibold tabular-nums">{torr(leakRate(delta, secs))}</dd></div>
+      <div><dt className="text-xs text-slate-600">mTorr/min</dt><dd className="font-semibold tabular-nums">{mtorrRate(delta, secs)?.toFixed(2) ?? '—'}</dd></div>
     </dl>
     <p className="text-xs tabular-nums text-slate-600">{torrU(w.startTorr)} → {torrU(w.endTorr)}</p>
-    {w.result ? <p className={`rounded-xl px-3 py-2 text-sm font-semibold ${w.result === 'pass' ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-800'}`}>
-        {name} {w.result.toUpperCase()} · tick it and sign <button type="button" className="ml-2 font-normal underline" onClick={() => put({ ...w, result: undefined })}>change</button></p>
-      : <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => put({ ...w, result: 'pass' })} className={`${btn} h-14 bg-emerald-700 text-white`}>PASS</button>
-        <button type="button" onClick={() => put({ ...w, result: 'fail' })} className={`${btn} h-14 bg-red-700 text-white`}>FAIL</button></div>}
-    {!w.result && <button type="button" onClick={() => put({ ...w, endTorr: undefined, endedAt: undefined })} className="h-10 w-full text-sm text-slate-600 underline">Change end pressure</button>}
+    {!v ? <p className="rounded-xl bg-amber-400/15 px-3 py-2 text-sm font-semibold text-amber-900" role="alert">End pressure is lower than the start pressure: check both values.</p>
+      : <><VerdictCard v={v} name={name} />
+        {v.result === 'pass' && <button type="button" className="min-h-11 text-sm text-slate-600 underline" onClick={() => put({ ...w, result: 'fail' })}>Mark it failed instead</button>}
+        {w.result === 'fail' && judgeTimed(w.startTorr, w.endTorr!, secs)?.result !== 'fail' && <button type="button" className="min-h-11 text-sm text-slate-600 underline" onClick={() => put({ ...w, result: undefined })}>Undo “failed”</button>}</>}
+    <button type="button" onClick={() => put({ ...w, endTorr: undefined, endedAt: undefined, result: undefined })} className="h-10 w-full text-sm text-slate-600 underline">Change end pressure</button>
+    <button type="button" onClick={() => put(null)} className="h-10 w-full text-sm text-slate-600 underline">Start again</button>
   </div>);
 }
 
@@ -154,7 +172,7 @@ function useLeak(m: Machine, phase: 'pre' | 'post', name: string) {
   const putTw = (x: TimedWatch | null) => { setTw(x); saveTimed(m.id, phase, x); };
   const [mode, setModeS] = useState<'laps' | 'timed'>(() => (typeof window === 'undefined' ? 'laps' : loadLeakMode(m.id)));
   const setMode = (v: 'laps' | 'timed') => { setModeS(v); saveLeakMode(m.id, v); };
-  const ready = mode === 'laps' ? !!w?.result : !!tw?.result && tw.endTorr != null;
+  const ready = mode === 'laps' ? !!w && !!lapVerdict(w) : !!tw && !!timedVerdict(tw);
   const item = (cycleId?: string | null, batchId?: string | null) => (mode === 'laps' ? leakItem(m, phase, w!, cycleId, batchId) : timedItem(m, phase, tw!, cycleId, batchId));
   const reset = () => { if (mode === 'laps') putW(null); else putTw(null); };
   const body = (<div className="space-y-2">
@@ -166,8 +184,14 @@ function useLeak(m: Machine, phase: 'pre' | 'post', name: string) {
 }
 
 const signedOf = (r: { by?: string | null; at: string }, text?: string, bad?: boolean) => ({ by: r.by, at: r.at, text, bad });
-const leakText = (t: LeakRow) => { const n = leakNumbers(t);
-  return `${t.result.toUpperCase()} · start ${torrU(t.start_torr)} · ${n.laps.length ? `${n.laps.map((s) => fmtSec(s)).join(' · ')}${n.rate != null ? ` · ≈ ${torr(n.rate)} Torr/min` : ''}` : n.timed ? `timed Δ ${torrU(n.delta)} · ${torr(n.rate)} Torr/min` : 'no lap / timed Δ'}`; };
+const leakText = (t: LeakRow) => { const n = leakNumbers(t); const d = describeSaved(t);
+  return `${d.failed ? FAILED : 'PASS'} · start ${torrU(t.start_torr)}${n.laps.length ? ` · ${n.laps.map((s) => fmtSec(s)).join(' · ')}` : n.timed ? ` · timed Δ ${torrU(n.delta)}` : ''}${d.rate != null ? ` · ${rateU(d.rate)}` : ''}${d.reason ? ` · ${d.reason}` : ''}`; };
+/** a failed test stays in view above the checklist; the floor carries on */
+function LeakFailedBanner({ t }: { t: LeakRow }) {
+  const d = describeSaved(t);
+  return <div className="rounded-xl bg-red-500/10 p-3 text-sm font-semibold text-red-800" role="alert">⚠ {FAILED} · {phaseName(t.phase)}{d.rate != null ? ` · ${rateU(d.rate)}` : ''}
+    <span className="block font-normal">{[d.reason, t.by].filter(Boolean).join(' · ')}{t.phase === 'post' ? ' · likely root cause of brown / NVH; flagged on the result and in history' : ' · Admin and Owner are alerted'}</span></div>;
+}
 
 /** one stage (owner 21-12-2026, "no wall of forms"): signed tasks are one-line strips (✓ task · who · time, tap for the detail), ONE task is
  *  open with one button that signs it, the later ones are slim rows (tap to work out of order). "Sign several" brings back the ticks for
@@ -248,14 +272,14 @@ function Stage({ m, n, title, tasks, mode, cycleId, children, onDone, menu, expa
 /** a signed task in one line: ✓ task · who · time [PASS], tap for the full detail (Done by … · date · values) */
 function Strip({ t }: { t: Task }) {
   const [open, setOpen] = useState(false); const s = t.signed ?? {};
-  const verdict = /^(PASS|FAIL)\b/.exec(s.text ?? '')?.[1];
+  const verdict = /^(PASS|FAIL|Leak rate failed)\b/.exec(s.text ?? '')?.[1];
   const who = s.pending ? `Pending sync${s.by ? ` · ${s.by}` : ''}` : [s.by, s.at ? clock(s.at) : null].filter(Boolean).join(' · ');
   const detail = [s.pending ? null : s.by ? `Done by ${s.by}${s.at ? ` · ${hm(s.at)}` : ''}` : s.at ? hm(s.at) : null, s.pending ? null : s.text].filter(Boolean).join(' · ');
   return <li className={`rounded-lg ${s.bad ? 'bg-red-500/10' : s.pending ? 'bg-amber-400/15' : 'bg-emerald-500/10'}`}>
     <button type="button" aria-expanded={open} onClick={() => setOpen((x) => !x)} className="flex min-h-11 w-full items-center gap-2 px-2 text-left text-sm">
       <span aria-hidden className={`w-4 shrink-0 font-semibold ${s.bad ? 'text-red-700' : s.pending ? 'text-amber-700' : 'text-emerald-700'}`}>{s.bad ? '✗' : s.pending ? '…' : '✓'}</span>
       <span className="min-w-0 flex-1 truncate"><span className="font-medium text-slate-800">{t.label}</span>{who && <span className={s.pending ? 'font-semibold text-amber-800' : 'text-slate-600'}> · {who}</span>}</span>
-      {verdict && <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold ${verdict === 'PASS' ? 'bg-emerald-500/15 text-emerald-800' : 'bg-red-500/15 text-red-800'}`}>{verdict === 'PASS' ? 'Pass' : 'Fail'}</span>}</button>
+      {verdict && <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold ${verdict === 'PASS' ? 'bg-emerald-500/15 text-emerald-800' : 'bg-red-500/15 text-red-800'}`}>{verdict === 'PASS' ? 'Pass' : verdict === 'FAIL' ? 'Fail' : verdict}</span>}</button>
     {open && detail && <p className={`px-8 pb-2 text-xs ${s.bad ? 'font-semibold text-red-800' : 'text-slate-700'}`}>{detail}</p>}</li>;
 }
 function InfoLine({ t }: { t: Task }) {
@@ -354,7 +378,9 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
   const condAt = condOk ? lastCheck!.at : null;
   const leaks = after(lt.filter((t) => t.phase === 'pre'), condAt).sort((a, b) => a.at.localeCompare(b.at));
   const s2: Task[] = [];
-  const fails = leaks.filter((t) => t.result === 'fail'); const pass = leaks.find((t) => t.result === 'pass');
+  // a failed test does not stop the floor (owner 28-12-2026): once any pre-leak test is signed, O₂ and the start open; the escalation
+  // steps and a re-test stay offered until one passes
+  const fails = leaks.filter((t) => t.result === 'fail'); const pass = leaks.find((t) => t.result === 'pass'); const tested = leaks.length > 0;
   leaks.forEach((t, i) => { s2.push({ key: t.id, label: `Pre-leak test${i ? ` · try ${i + 1}` : ''}`, signed: signedOf(t, leakText(t), t.result === 'fail') });
     if (t.result === 'fail') { const nxt = leaks[i + 1]?.at; const n = leaks.slice(0, i + 1).filter((x) => x.result === 'fail').length;
       after(st, t.at).filter((s) => s.stage in ESC && (!nxt || s.at < nxt)).forEach((s) => s2.push({ key: s.id, label: `Step ${Math.min(n, 3)} · ${ESC[s.stage]}`, signed: signedOf(s) })); } });
@@ -362,37 +388,37 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
     const lastFail = lastOf(fails); const since = after(st, lastFail?.at);
     const esc = !fails.length ? [] : fails.length === 1 ? ['h2_run'] : fails.length === 2 ? ['oring', 'plasma_on', 'plasma_off'] : ['maintenance_transfer'];
     const left = esc.filter((k) => !since.some((s) => s.stage === k));
-    left.forEach((k) => s2.push({ key: `esc:${k}`, label: `Step ${Math.min(fails.length, 3)} · ${ESC[k]}`, ready: true,
+    left.forEach((k) => s2.push({ key: `esc:${k}`, label: `Step ${Math.min(fails.length, 3)} · ${ESC[k]} (optional)`, ready: true,
       items: () => { const it: Item[] = [{ kind: 'cycle.stage', payload: { stage_id: id(`esc:${k}`), machine_id: m.id, stage: k, result: 'done', batch_id: batchId, data: k === 'maintenance_transfer' ? { laps: lastFail?.laps ?? [], fails: fails.length } : {} } }];
         if (k === 'maintenance_transfer') { const note = `Pre-leak failed ×${fails.length} · laps ${(lastFail?.laps ?? []).map((s) => fmtSec(Number(s))).join(' · ')}`;
           it.push({ kind: 'maintenance.start', payload: { maintenance_id: id('mt'), machine_id: m.id, reason_code: 'vacuum', reason: note, down_text: downText('vacuum', note) } }); }
         return it; }, after: () => { done(`esc:${k}`); done('mt'); } }));
-    if (!left.length || left.length < esc.length || !esc.length) s2.push({ key: 'leak', label: fails.length ? 'Pre-leak re-test' : 'Pre-leak test', skip: 'pre_leak',
-      ready: leak.ready && !left.length, why: left.length ? 'Sign the escalation step first' : 'Run the test and mark Pass or Fail',
+    if (!left.length || left.length < esc.length || !esc.length) s2.push({ key: 'leak', label: fails.length ? 'Pre-leak re-test (optional)' : 'Pre-leak test', skip: 'pre_leak',
+      ready: leak.ready && !left.length, why: left.length ? 'Sign the escalation step first' : 'Run the test: it marks Pass or Failed itself',
       body: left.length ? undefined : leak.body, items: () => [leak.item(null, batchId)], after: () => leak.reset() });
   }
   const leakN = s2.length;   // the rail shows the leak steps and the O₂ rounds as their own steps
-  const o2Rows = after(by('o2_treatment'), pass?.at ?? null).sort((a, b) => a.at.localeCompare(b.at));
+  const o2Rows = after(by('o2_treatment'), leaks[0]?.at ?? null).sort((a, b) => a.at.localeCompare(b.at));
   for (let r = 1; r <= 2; r++) {
     const row = o2Rows[r - 1]; const mins = Number(o2Min[r - 1]);
     const setMin = (v: string) => setO2Min((x) => x.map((y, i) => (i === r - 1 ? v : y)));
     s2.push(row ? { key: row.id, label: `O₂ treatment · round ${r}`, signed: signedOf(row, `${Number(row.data?.minutes) || O2_MIN} min`) }
-      : { key: `o2:${r}`, label: `O₂ treatment · round ${r}`, skip: r === 2 ? 'o2_treatment' : undefined, ready: !!pass && mins > 0, needs: r === 2 && !o2Rows[0] ? 'o2:1' : undefined,
-        why: !pass ? 'After the pre-leak PASS' : 'Enter the minutes taken',
-        body: !pass ? undefined : <div className="max-w-48"><Num label={`Round ${r} · minutes taken`} unit="min" value={o2Min[r - 1]} onChange={setMin} /></div>,
+      : { key: `o2:${r}`, label: `O₂ treatment · round ${r}`, skip: r === 2 ? 'o2_treatment' : undefined, ready: tested && mins > 0, needs: r === 2 && !o2Rows[0] ? 'o2:1' : undefined,
+        why: !tested ? 'After the pre-leak test' : 'Enter the minutes taken',
+        body: !tested ? undefined : <div className="max-w-48"><Num label={`Round ${r} · minutes taken`} unit="min" value={o2Min[r - 1]} onChange={setMin} /></div>,
         items: () => [{ kind: 'cycle.stage', payload: { stage_id: id(`o2:${r}`), machine_id: m.id, stage: 'o2_treatment', result: 'done', batch_id: batchId, data: { round: r, minutes: mins } } }],
         after: () => { done(`o2:${r}`); setMin(String(O2_MIN)); } });
   }
-  return { s1, s2, sLeak: s2.slice(0, leakN), sO2: s2.slice(leakN), s1Done: s1.every((t) => t.signed), leakDone: !!pass, s2Ready: !!pass && o2Rows.length >= 2 };
+  return { s1, s2, sLeak: s2.slice(0, leakN), sO2: s2.slice(leakN), s1Done: s1.every((t) => t.signed), leakDone: tested, leakPass: !!pass, leakFail: leakFailure(leaks, 'pre'), s2Ready: tested && o2Rows.length >= 2 };
 }
 
 /** the sticky 4-step rail of Start cycle and End cycle (owner 22-12-2026: the same calm layout for both): ✓ / number · name, and done /
  *  x of y / now / later under it; a tap shows that step (onPick), the rail of a single-form step (Shut down) only shows where you are */
-export function Rail({ labels, done, cur, view, sub, onPick, label }: { labels: readonly string[]; done: boolean[]; cur: number; view: number; sub?: (k: number) => string; onPick?: (k: number) => void; label: string }) {
+export function Rail({ labels, done, cur, view, sub, onPick, label, failed }: { /** the step that is done but failed */ failed?: number | null; labels: readonly string[]; done: boolean[]; cur: number; view: number; sub?: (k: number) => string; onPick?: (k: number) => void; label: string }) {
   return <nav aria-label={label} className="kb-unstick sticky top-0 z-10 grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5">
     {labels.map((l, i) => { const k = i + 1; const on = view === k;
-      const cls = `flex min-h-12 flex-col items-center justify-center rounded-xl px-0.5 text-center leading-tight ${on ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/10' : done[i] ? 'text-emerald-800' : k === cur ? 'text-slate-900' : 'text-slate-500'}`;
-      const body = <><span className="text-[11px] tabular-nums">{done[i] ? '✓ done' : k === cur ? (sub?.(k) ? `${sub(k)} done` : 'now') : `${k} · later`}</span>
+      const cls = `flex min-h-12 flex-col items-center justify-center rounded-xl px-0.5 text-center leading-tight ${on ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/10' : failed === k ? 'text-red-800' : done[i] ? 'text-emerald-800' : k === cur ? 'text-slate-900' : 'text-slate-500'}`;
+      const body = <><span className="text-[11px] tabular-nums">{failed === k ? '✗ failed' : done[i] ? '✓ done' : k === cur ? (sub?.(k) ? `${sub(k)} done` : 'now') : `${k} · later`}</span>
         <span className="text-[12px] font-semibold">{l}</span></>;
       return onPick ? <button key={l} type="button" aria-current={on ? 'step' : undefined} onClick={() => onPick(k)} className={cls}>{body}</button>
         : <span key={l} aria-current={on ? 'step' : undefined} className={cls}>{body}</span>; })}
@@ -414,7 +440,7 @@ function Later({ title, after: prev, tasks }: { title: string; after: string; ta
 export function PreGrowth({ m, batch, children }: { m: Machine; batch: Batch; children: (locked: boolean) => ReactNode }) {
   const [backlog, setBl] = useState(() => typeof window !== 'undefined' && backlogOn(m.id));
   const st = (m.prep?.stages ?? []).filter((s) => !s.batch_id || s.batch_id === batch.id);
-  const { s1, sLeak, sO2, s1Done, leakDone, s2Ready } = useGrowthTasks(m, batch.id, st, m.prep?.leak_tests ?? [], true, !batch.moly_stacking_text?.trim(), batch.molies);
+  const { s1, sLeak, sO2, s1Done, leakDone, leakPass, leakFail, s2Ready } = useGrowthTasks(m, batch.id, st, m.prep?.leak_tests ?? [], true, !batch.moly_stacking_text?.trim(), batch.molies);
   const [over, setOver] = useState(false);   // admin skipped the rest of stage 1 / 2
   const [pickStep, setPickStep] = useState<RailStep | null>(null);
   if (backlog) return <><p className="rounded-xl bg-violet-500/10 p-3 text-sm text-violet-900">Admin backlog mode: SOP steps skipped, start time can be set. Logged for the owner.</p>{children(false)}</>;
@@ -428,9 +454,10 @@ export function PreGrowth({ m, batch, children }: { m: Machine; batch: Batch; ch
   const count = (ts: Task[]) => { const l = ts.filter((t) => !t.info); return `${l.filter((t) => t.signed).length}/${l.length}`; };
   return (<div className="space-y-2" aria-label="Cycle checklist">
     <h2 className="text-lg font-bold">Start cycle {nextCycleNo(batch)} · checklist on {m.code}</h2>
-    <Rail label="Checklist steps" labels={RAIL} done={done} cur={cur} view={view} sub={(k) => (k < 4 ? count(steps[k - 1].tasks) : '')} onPick={(k) => setPickStep(k === cur ? null : (k as RailStep))} />
+    {leakFail && <LeakFailedBanner t={leakFail} />}
+    <Rail label="Checklist steps" labels={RAIL} done={done} failed={leakFail ? 2 : null} cur={cur} view={view} sub={(k) => (k < 4 ? count(steps[k - 1].tasks) : '')} onPick={(k) => setPickStep(k === cur ? null : (k as RailStep))} />
     {view < 4 && (view > cur ? <Later title={steps[view - 1].title} after={RAIL[cur - 1]} tasks={steps[view - 1].tasks} />
-      : <Stage key={view} m={m} n={view} title={steps[view - 1].title} tasks={steps[view - 1].tasks} mode={done[view - 1] ? 'done' : 'open'} expanded menu={menu} onDone={() => setPickStep(null)} />)}
+      : <Stage key={view} m={m} n={view} title={steps[view - 1].title} tasks={steps[view - 1].tasks} mode={done[view - 1] && !(view === 2 && !leakPass && !over) ? 'done' : 'open'} expanded menu={menu} onDone={() => setPickStep(null)} />)}
     {view === 4 && (s1Done || over) && s2Done ? <section className="space-y-2" aria-label="Start methane recipe"><p className="px-1 text-sm font-semibold">Start methane recipe · locks the start time; deposition hours count from here</p>{children(true)}</section>
       : view === 4 && <p className="rounded-2xl p-3 text-sm text-slate-600 ring-1 ring-slate-900/5">Start methane opens after {RAIL[cur - 1]} · it locks the start time.</p>}
   </div>);
@@ -445,11 +472,11 @@ export function PostCooldown({ m, children }: { m: Machine; children: ReactNode 
   const [pickStep, setPickStep] = useState<number | null>(null);
   if (backlogOn(m.id)) return <>{children}</>;
   const id = (k: string) => stableId(`${m.id}:post:${k}`);
-  const post = lt.filter((t) => t.phase === 'post'); const postFail = post.length > 0 && !post.some((t) => t.result === 'pass');
+  const post = lt.filter((t) => t.phase === 'post'); const postFail = leakFailure(lt, 'post'); const preFail = leakFailure(lt, 'pre');
   const open = lastOf(st.filter((s) => s.stage === 'chamber_open')); const clean = lastOf(st.filter((s) => s.stage === 'backside_clean'));
   const leakTasks: Task[] = [
     ...post.map((t, i) => ({ key: t.id, label: `Post-leak test${i ? ` · try ${i + 1}` : ''}`, signed: signedOf(t, leakText(t), t.result === 'fail') })),
-    ...(post.length ? [] : [{ key: 'post', label: 'Post-leak test · before opening', short: 'Post-leak test', skip: 'post_leak', ready: leak.ready, why: 'Chamber still closed: run the test, mark Pass or Fail',
+    ...(post.length ? [] : [{ key: 'post', label: 'Post-leak test · before opening', short: 'Post-leak test', skip: 'post_leak', ready: leak.ready, why: 'Chamber still closed: run the test, it marks Pass or Failed itself',
       body: leak.body, items: () => [leak.item(c.id, m.batch?.id)], after: () => leak.reset() } as Task])];
   const openTask: Task = open ? { key: 'open', label: 'Open chamber · lot condition photo', signed: signedOf(open) }
     : { key: 'open', label: 'Open chamber · lot condition photo', short: 'Chamber open', skip: 'chamber_open', ready: photos.length > 0, why: 'Take the lot condition photo(s)',
@@ -468,8 +495,9 @@ export function PostCooldown({ m, children }: { m: Machine; children: ReactNode 
   const onDone = (k: string[]) => { setMine((x) => new Set([...x, ...k])); setPickStep(null); };
   const left = (ts: Task[]) => { const l = ts.filter((t) => !t.info); return `${l.filter((t) => t.signed || mine.has(t.key)).length}/${l.length}`; };
   return (<div className="space-y-2" aria-label="Cycle checklist">
-    {postFail && <p className="rounded-xl bg-red-500/10 p-3 text-sm font-semibold text-red-800" role="alert">⚠ Post-leak FAILED: likely root cause of brown / NVH. It is flagged on the result and in history.</p>}
-    <Rail label="End cycle steps" labels={END_RAIL} done={done} cur={cur} view={view} sub={(k) => (k === 2 ? left([...leakTasks, openTask]) : k === 3 ? left([cleanTask]) : '')} onPick={(k) => setPickStep(k === cur ? null : k)} />
+    {preFail && <LeakFailedBanner t={preFail} />}
+    {postFail && <LeakFailedBanner t={postFail} />}
+    <Rail label="End cycle steps" labels={END_RAIL} done={done} failed={postFail && done[1] ? 2 : null} cur={cur} view={view} sub={(k) => (k === 2 ? left([...leakTasks, openTask]) : k === 3 ? left([cleanTask]) : '')} onPick={(k) => setPickStep(k === cur ? null : k)} />
     {view === 1 && <Stage m={m} n={1} title="Shut down" tasks={[shutTask]} mode="done" expanded />}
     {view === 2 && <Stage key="open" m={m} n={2} title="Post-leak & chamber open" tasks={[...leakTasks, openTask]} mode={d2 ? 'done' : 'open'} expanded cycleId={c.id} menu={menu} onDone={onDone} />}
     {view === 3 && (cur < 3 ? <Later title="Back-side carbon cleaning" after="the chamber is open" tasks={[cleanTask]} />

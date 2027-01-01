@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { type Machine, hoursSince, readingAge } from './floor';
 import { kvGet, kvSaveSoon } from './db';
 import { goodRate, quantile, rpPct } from './runInsight';
+import { describeSaved, FAILED, machineLeakFailures, phaseName, rateU, type SavedTest } from './leakRules';
 import { supabase } from './supabase';
 
 /** alert limits (owner 20-12-2026) */
@@ -14,15 +15,26 @@ export const reactorKw = (code: string) => (code === 'PE01' || code === 'PE03' ?
 
 export type Level = 'red' | 'amber';
 /** kind + item (owner 21-12-2026): what an alert is about, so the desk tiles count by machine / job and say what they hold */
-export type AlertKind = 'down' | 'gap' | 'rp' | 'defect' | 'idle' | 'overdue' | 'handover';
-export interface Alert { level: Level; key: string; title: string; sub: string; href: string; kind?: AlertKind; item?: string }
+export type AlertKind = 'alarm' | 'leak' | 'down' | 'gap' | 'rp' | 'defect' | 'idle' | 'overdue' | 'handover';
+export interface Alert { level: Level; key: string; title: string; sub: string; href: string; kind?: AlertKind; item?: string; /** Acknowledge (machine alarms) */ ack?: () => void }
 type Job = { id: string; issued_at: string; name: string };
+/** a failed leak test as leak_failures (0186) or the floor snapshot gives it */
+export type LeakAlertRow = SavedTest & { id: string; phase: 'pre' | 'post'; at: string; by?: string | null; machine: string };
+const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** Admin / Owner alert for one failed test: machine, phase, mTorr/min, why, who signed, when */
+export function leakAlert(t: LeakAlertRow): Alert {
+  const d = describeSaved(t);
+  return { level: 'red', key: `leak-${t.id}`, kind: 'leak', item: t.machine, title: `${t.machine} ${FAILED} · ${phaseName(t.phase)}`,
+    sub: [d.rate != null ? rateU(d.rate) : null, d.reason, t.by, when(t.at)].filter(Boolean).join(' · '), href: `/machine?code=${t.machine}` };
+}
 type Hand = { id: string; sent_at: string; ref_no: string | null; to: string | null; kind: string };
 
 const h0 = (h: number) => `${Math.round(h)} h`;
 /** every Red / Amber exception on the floor, Red first */
-export function reactorAlerts(ms: Machine[], now: number, o: { laser?: Job[]; polish?: Job[]; handovers?: Hand[] } = {}): Alert[] {
-  const out: Alert[] = [];
+export function reactorAlerts(ms: Machine[], now: number, o: { laser?: Job[]; polish?: Job[]; handovers?: Hand[]; /** machine alarms that are persistent or recurring (0187) */ alarms?: { code: string; title: string; sub: string; ack?: () => void }[]; /** from the server; not given = the tests still on the floor snapshot */ leaks?: LeakAlertRow[] | null } = {}): Alert[] {
+  // failed leak tests first, so a long list never cuts them off; a machine that is down still shows its test
+  const out: Alert[] = (o.leaks ?? ms.flatMap((m) => machineLeakFailures(m).map((t) => ({ ...t, machine: m.code })))).map(leakAlert);
+  for (const x of o.alarms ?? []) out.push({ level: 'red', key: `alarm-${x.code}-${x.title}`, kind: 'alarm', item: x.code, title: x.title, sub: x.sub, href: `/machine?code=${x.code}`, ack: x.ack });
   for (const m of ms) {
     const href = `/machine?code=${m.code}`;
     if (m.state === 'down') { out.push({ level: 'red', key: `${m.code}-down`, kind: 'down', item: m.code, title: `${m.code} down`, sub: m.down_reason ?? 'In maintenance', href }); continue; }
@@ -46,7 +58,7 @@ export function reactorAlerts(ms: Machine[], now: number, o: { laser?: Job[]; po
   return out.sort((a, b) => Number(a.level === 'amber') - Number(b.level === 'amber'));
 }
 
-const KIND_WORD: Record<AlertKind, [string, string]> = { down: ['down', 'down'], overdue: ['overdue job', 'overdue jobs'], defect: ['defect', 'defects'],
+const KIND_WORD: Record<AlertKind, [string, string]> = { alarm: ['machine alarm', 'machine alarms'], leak: ['leak fail', 'leak fails'], down: ['down', 'down'], overdue: ['overdue job', 'overdue jobs'], defect: ['defect', 'defects'],
   rp: ['high RP', 'high RP'], gap: ['reading gap', 'reading gaps'], idle: ['idle', 'idle'], handover: ['handover', 'handovers'] };
 /** one desk tile (owner 21-12-2026): how many alerts of a level, on how many reactors / other items, and what they are ("3 down · 2 defects") */
 export function alertSummary(alerts: Alert[], level: Level): { n: number; reactors: number; others: number; parts: string } {

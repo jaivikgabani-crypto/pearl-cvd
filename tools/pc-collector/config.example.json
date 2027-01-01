@@ -1,0 +1,7 @@
+{
+  "machine": "PE01",
+  "api_url": "https://app.pearllgd.com/api/telemetry/ingest",
+  "token": "PASTE-THE-MACHINE-TOKEN-HERE (32 characters or more; never commit it)",
+  "data_dir": "C:\\MPCVD\\Data",
+  "recipe_dir": "C:\\MPCVD\\Part A Recipe"
+}

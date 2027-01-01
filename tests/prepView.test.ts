@@ -28,7 +28,7 @@ describe('prep on top of the machine page (owner 25-12-2026)', () => {
   });
   it('failed leak, half the plasma, ready', () => {
     const ok = [st('chamber_load', -60), st('condition_check', -50, 'b1', { result: 'pass' })];
-    expect(tell(prepView(m({ prep: { stages: ok, leak_tests: [lt(-40, 'fail')] } }), floor))[3]).toBe('Leak test fail (1 failed)');
+    expect(tell(prepView(m({ prep: { stages: ok, leak_tests: [lt(-40, 'fail')] } }), floor))[3]).toBe('Leak test fail (Leak rate failed)');
     const half = prepView(m({ prep: { stages: [...ok, st('o2_treatment', -20)], leak_tests: [lt(-40, 'pass')] } }), floor)!; expect(tell(half).slice(3)).toEqual(['Leak test done', 'O₂ plasma part (1 of 2)']); expect(half.next).toBe('O₂ round 2');
     expect(prepView(m({ prep: { stages: [...ok, st('o2_treatment', -20), st('o2_treatment', -10)], leak_tests: [lt(-40, 'pass')] } }), floor)!.title).toBe('Prep done · ready to start');
     expect(tell(prepView(m({ prep: { stages: [st('chamber_load', -60), st('condition_check', -50, 'b1', { result: 'fail' })], leak_tests: [] } }), floor))[2]).toBe('Condition check fail (failed)');

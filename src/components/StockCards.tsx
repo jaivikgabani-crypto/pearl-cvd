@@ -4,7 +4,7 @@ import LotCard, { CardPill } from '@/components/LotCard';
 import { PeCode } from '@/components/PeCode';
 import { NOT_IN_BOX } from '@/lib/boxWaiting';
 import { batchHint, hoursSince, lastCycleNo } from '@/lib/floor';
-import type { PolishBatch } from '@/lib/polish';
+import { partText, type PolishBatch } from '@/lib/polish';
 import type { ChocRow } from '@/lib/laser';
 import { facedBatch, looseKind } from '@/lib/lotCard';
 import { batchStats, chocStats } from '@/lib/lotFacts';
@@ -22,6 +22,6 @@ export function ChocCard({ c, pcs, now, href, onClick, notIn }: { c: ChocRow; pc
 /** `whole`: still one chocolate, not separated yet: it has the chocolate's name */
 export function BatchCard({ b, now, href, onClick, action, whole, note }: { b: PolishBatch; now: number; action?: string; whole?: boolean; note?: string } & Go) {
   const ch = whole ? b.last_cycle?.chocolate?.chocolate_no : null; const hint = batchHint(b);
-  return <LotCard waiting kind={whole ? 'chocolate' : looseKind(b.cells.map((c) => c.piece_type))} title={ch ? <PeCode no={ch} hint={{ ...hint, kind: undefined }} /> : <PeCode no={b.batch_no ?? 'Batch'} hint={hint} now />} stats={{ ...batchStats(b), about: !!b.rest }}
-    age={ended(b.last_cycle?.end_at, now)} chips={[b.rest && `${b.cells.length} of ${b.rest.of} left to polish`, `After cycle ${lastCycleNo(b)}`, !whole && facedBatch(b) && 'Faced']} refNo={note} href={href} onClick={onClick} action={action} />;
+  return <LotCard waiting kind={whole ? 'chocolate' : looseKind((b.cells ?? []).map((c) => c.piece_type))} title={ch ? <PeCode no={ch} hint={{ ...hint, kind: undefined }} /> : <PeCode no={b.batch_no ?? 'Batch'} hint={hint} now />} stats={{ ...batchStats(b), about: !!b.rest || !!b.laser }}
+    age={ended(b.last_cycle?.end_at, now)} chips={[partText(b), `After cycle ${lastCycleNo(b)}`, !whole && facedBatch(b) && 'Faced']} refNo={note} href={href} onClick={onClick} action={action} />;
 }

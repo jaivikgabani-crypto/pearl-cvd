@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import Num from '@/components/Num';
 import { layoutVer, verKey } from '@/lib/layout';
 import HeightEntry from './HeightEntry';
+import C1SeedHeight, { useC1Seed } from './C1SeedHeight';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
 import { PeCode } from '@/components/PeCode';
@@ -16,15 +17,20 @@ import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { fromLocalInput, toLocalInput } from './time';
 import { END_RAIL, PostCooldown, Rail, useNow } from './Sop';
+import { plcOf, useTelemetry } from '@/lib/telemetry';
+import PlcMark from './PlcMark';
 import { HoursReceipt, LockedLine, TimeLock, useTimeLock } from './TimeLock';
 import { hoursReceipt, LOCK_OLD } from '@/lib/timeLock';
 import { backlogOn, fmtSec, isPlainAdmin, leakNumbers, SHORT_H, shutdownChoices, torr, torrU } from '@/lib/sop';
+import { describeSaved, FAILED, fromTorrMin, leakFailure, rateU } from '@/lib/leakRules';
 import { supabase } from '@/lib/supabase';
 import { usePinGate } from '@/components/SignOff';
 import { uuid } from '@/lib/outbox';
 import { LASER_PLAN, mayPlanLaser } from '@/lib/labels';
 import { parseTarget, SEED_REMOVE } from '@/lib/seedHeight';
 import SrTarget, { badTarget } from '@/components/SrTarget';
+import PauseEdit from './PauseEdit';
+import ShutdownEdit from './ShutdownEdit';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
@@ -44,13 +50,15 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
 /** the 2-way decision after Mark Shut down and before a Result exists (owner 20-12-2026, esp. short runs < 40 h) */
 function AfterShutdown({ m, done, onResult }: { m: Machine; done: () => void; onResult: () => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [note, setNote] = useState(''); const [ask, setAsk] = useState(false);
-  const c = m.cycle!; const dep = depositionHours(c) ?? 0; const short = shutdownChoices(dep).includes('resume');   // < 40 h only (owner 21-12-2026)
+  const c = m.cycle!; const tel = useTelemetry(person?.personId); const plc = plcOf(tel.list, c.id); const dep = plc?.growth_h || (depositionHours(c) ?? 0); const short = shutdownChoices(dep).includes('resume');   // < 40 h only (owner 21-12-2026)
   if (!person) return null;
   return (<div className="space-y-3" aria-label="After shut down">
     <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shut down · no result yet</p>
       <h2 className="text-lg font-bold">{m.code} · cycle {c.cycle_no} · {fmtH(dep)} active methane</h2>
       {short && <p className="mt-1 rounded-xl bg-amber-400/15 p-3 text-sm font-medium text-amber-900">Short run (under {SHORT_H} h). Choose how this cycle goes on.</p>}</div>
     {c.shutdown_at && <HoursReceipt r={hoursReceipt(c, Date.parse(c.shutdown_at))} title={<PeCode no={m.batch?.batch_no} hint={m.batch ? batchHint(m.batch, m) : undefined} serial={false} />} />}
+    <ShutdownEdit m={m} />
+    <PauseEdit m={m} />
     {short && <section className="surface space-y-2 rounded-2xl p-4 ring-1 ring-inset ring-emerald-500/30" aria-label="Resume same cycle">
       <h3 className="font-semibold">Resume same cycle (no Result)</h3>
       <p className="text-sm text-slate-700">No result is made. Do the needed prep (re-leak, O₂; also if the chamber was opened / cleaned and the same pieces reloaded without Laser / Polish), then <b>Resume methane</b>.
@@ -173,10 +181,11 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
   const [ver] = useState(() => layoutVer(m.batch));   // the piece numbers this form was opened with (0153)
   const DK = verKey(`endcycle:${m.cycle?.id ?? m.id}`, { layout_version: ver });   // form draft on this phone (owner 16-12-2026)
   const { person, boot } = useSession(); const admin = isPlainAdmin(person, boot);
+  const tel = useTelemetry(person?.personId); const plc = plcOf(tel.list, m.cycle?.id);
   const cells = m.batch?.cells ?? [];
   const [recRate, setRecRate] = useState<number | null>(null); const [editLeak, setEditLeak] = useState(false);
   const [reasonId, setReasonId] = useDraftState(DK, 'reasonId', m.cycle?.shutdown_reason_id ?? '');
-  const [end, setEnd] = useDraftState(DK, 'end', toLocalInput(m.cycle?.shutdown_at ? new Date(m.cycle.shutdown_at) : new Date())); const [remark, setRemark] = useDraftState(DK, 'remark', ''); const [leak, setLeak] = useDraftState(DK, 'leak', '');
+  const [end, setEnd] = useDraftState(DK, 'end', toLocalInput(m.cycle?.shutdown_at ? new Date(m.cycle.shutdown_at) : new Date())); const [remark, setRemark] = useDraftState(DK, 'remark', ''); const [leak, setLeak] = useDraftState(DK, 'leakM', '');   // typed in mTorr/min, saved in Torr/min
   const [finals, setFinals] = useDraftState<Record<string, string>>(DK, 'finals', {});
   const [ch, setCh] = useDraftState(DK, 'ch', { weight: '', length: '', width: '' });
   const [color, setColor] = useDraftState(DK, 'color', floor.colors.find((c) => c.code === 'WHITE')?.id ?? '');
@@ -189,13 +198,14 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
   const [lplan, setLplan] = useDraftState<string[]>(DK, 'lplan', []); const [lrem, setLrem] = useDraftState(DK, 'lrem', ''); const [lsr, setLsr] = useDraftState(DK, 'lsr', '');   // target seed height of Seed Remove
   const planner = mayPlanLaser(person?.role, !!boot?.people.find((p) => p.id === person?.personId)?.owner);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const c1 = useC1Seed(m);
   if (!person || !m.cycle || !m.batch) return <p>No running cycle.</p>;
   const startH = (n: number) => Number(m.cycle!.start_heights?.[String(n)] ?? cells.find((c) => c.cell_no === n)?.start_height ?? 0);
   const endDate = fromLocalInput(end);
 
   // live metrics with the same formulas the server uses
   // µm/h and ct/h on the frozen deposition hours (active methane segments), not wall-clock start → end (owner 19-12-2026)
-  const depH = m.cycle.shutdown_at ? depositionHours(m.cycle) : null;
+  const depH = plc?.growth_h || (m.cycle.shutdown_at ? depositionHours(m.cycle) : null);
   const metrics = cycleMetrics({ startAt: depH != null ? new Date(endDate.getTime() - depH * 3_600_000) : new Date(m.cycle.start_at), endAt: endDate,
     cells: cells.map((c) => ({ start: startH(c.cell_no), final: finals[String(c.cell_no)] ? Number(finals[String(c.cell_no)]) : null })),
     inputWidths: cells.map((c) => Number(c.start_width ?? 0)), weightEntering: Number(m.cycle.weight_entering ?? 0), outputChocolateWeight: Number((result === 'pieces' ? piecesW : ch.weight) || 0) });
@@ -226,10 +236,13 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <h2 className="text-lg font-bold">{m.cycle.shutdown_at ? 'Result' : 'End cycle'} {m.cycle.cycle_no} · {batchTitle(m.batch, 'new batch')}</h2></div>
       {m.cycle.shutdown_at ? <section className="space-y-1 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
         <p><b>Shut down</b> {new Date(m.cycle.shutdown_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
-          {' · '}{floor.reasons.find((r) => r.id === m.cycle!.shutdown_reason_id)?.name ?? 'reason not loaded'}</p>
+          {' · '}{floor.reasons.find((r) => r.id === m.cycle!.shutdown_reason_id)?.name ?? m.cycle.shutdown_reason ?? 'reason not loaded'}</p>
         {m.cycle.shutdown_note && <p>“{m.cycle.shutdown_note}”</p>}
-        {depH != null && <p>Deposition hours <b>{hhmm(depH)}</b> (frozen at shut down)</p>}
-        {(m.cycle.leak_tests ?? []).some((t) => t.phase === 'post' && t.result === 'fail') && <p className="font-semibold text-red-800">⚠ Post-leak FAILED · check for brown / NVH</p>}
+        {depH != null && <p>Deposition hours <b>{hhmm(depH)}</b>{plc?.growth_h ? <PlcMark /> : null} (frozen at shut down)</p>}
+        <ShutdownEdit m={m} />
+        <PauseEdit m={m} />
+        {leakFailure(m.cycle.leak_tests, 'pre') && <p className="font-semibold text-red-800">⚠ {FAILED} · Pre-leak</p>}
+        {leakFailure(m.cycle.leak_tests, 'post') && <p className="font-semibold text-red-800">⚠ {FAILED} · Post-leak · check for brown / NVH</p>}
         <PostLeakCard m={m} onRate={setRecRate} />
         {!m.cycle.shutdown_reason_id && <label className="block text-sm font-medium text-slate-900">End reason<ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} /></label>}
         <p className="text-xs">The chamber is open and the lot is out: enter each piece&apos;s height and the result photos.</p></section>
@@ -248,7 +261,8 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         </div>
       </section>
 
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
+      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        <C1SeedHeight h={c1} />
         <HeightEntry cells={cells} plot={m.batch} start={startH} values={finals} label={result === 'pieces' ? 'piece' : 'cell'} outliers
           onChange={(n, v) => setFinals((f) => ({ ...f, [String(n)]: v }))} />
       </section>
@@ -281,7 +295,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
 
       <section className="surface grid grid-cols-3 gap-2 p-4" aria-label="Live results">
         {/* height results wait for at least one final height: with none they came out negative */}
-        {[['Run hrs', hhmm(metrics.runHours)], ['Net height', filled ? `${metrics.netHeight} mm` : '—'], ['Growth', filled ? `${metrics.avgGrowthRate} µm/h` : '—'],
+        {[[plc?.growth_h ? 'Run hrs · PLC' : 'Run hrs', hhmm(metrics.runHours)], ['Net height', filled ? `${metrics.netHeight} mm` : '—'], ['Growth', filled ? `${metrics.avgGrowthRate} µm/h` : '—'],
           ['MKB', filled ? `${metrics.mkbPct} %` : '—'], ['Max/Min', filled ? `${metrics.maxGrowthRate}/${metrics.minGrowthRate}` : '—'],
           ['Net weight', (result === 'pieces' ? piecesW : ch.weight) ? `${metrics.netWeight} ct` : '—']].map(([k, v]) => (
           <div key={String(k)}><div className="text-[11px] text-slate-600">{k}</div><div className="text-lg font-bold">{v}</div></div>))}
@@ -291,7 +305,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <div className="grid grid-cols-2 gap-2">{LASER_PLAN.map((k) => <label key={k} className="flex min-h-11 items-center gap-2 rounded-xl px-2 ring-1 ring-inset ring-slate-200">
           <input type="checkbox" className="h-5 w-5 shrink-0" checked={lplan.includes(k)} onChange={(e) => setLplan((x) => (e.target.checked ? [...x, k] : x.filter((y) => y !== k)))} />
           <span className="text-sm font-medium">{k}</span></label>)}</div>
-        {lplan.includes(SEED_REMOVE) && <SrTarget value={lsr} onChange={setLsr} />}
+        {lplan.includes(SEED_REMOVE) && <><C1SeedHeight h={c1} /><SrTarget value={lsr} onChange={setLsr} /></>}
         <input className={input} placeholder="Remarks for the laser (optional)" aria-label="Laser remarks" value={lrem} onChange={(e) => setLrem(e.target.value)} />
       </section>}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
@@ -303,7 +317,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         const cid = m.cycle!.id; const slip = { label: result === 'pieces' ? 'Print packet label' : 'Print chocolate label', href: `/labels/packet?cycle=${cid}` };
         // grow it again here (owner 21-12-2026): the machine opens its cleaning / pre-growth SOP with this batch already picked
         const again = isFinal ? [] : [{ label: result === 'pieces' ? `Continue batch on ${m.code}` : `Start same chocolate on ${m.code}`, href: `/machine?code=${encodeURIComponent(m.code)}&pick=${m.batch!.id}` }];
-        await act('cycle.end', { cycle_id: m.cycle!.id, layout_version: ver, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : recRate,
+        await act('cycle.end', { cycle_id: m.cycle!.id, layout_version: ver, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Math.round(Number(leak) * 1000) / 1e6 : recRate,
           heights: cells.filter((c) => finals[String(c.cell_no)]).map((c) => ({ cell_no: c.cell_no, final: Number(finals[String(c.cell_no)]) })),
           result: result ?? 'chocolate', pieces_weight: result === 'pieces' && piecesW ? Number(piecesW) : null,
           chocolate: result === 'pieces' ? null : { weight: Number(ch.weight), length: ch.length ? Number(ch.length) : null, width: ch.width ? Number(ch.width) : null, height: avgH, color_id: color || null, stress_id: stress || null },
@@ -343,19 +357,20 @@ function PostLeakCard({ m, onRate }: { m: Machine; onRate: (rate: number | null)
   return (<div className="space-y-1 rounded-xl bg-white/60 p-3 text-sm text-slate-800 ring-1 ring-inset ring-slate-900/5" aria-label="Post-leak test values">
     <p className="font-semibold">Post-leak test{rows.length > 1 ? 's' : ''} (recorded)</p>
     {rows.map((t) => { const n = leakNumbers(t);
-      return <p key={t.id} className="tabular-nums"><span className={`mr-1 rounded-md px-1.5 py-0.5 text-xs font-semibold ${t.result === 'pass' ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-700'}`}>{t.result.toUpperCase()}</span>
+      return <p key={t.id} className="tabular-nums"><span className={`mr-1 rounded-md px-1.5 py-0.5 text-xs font-semibold ${t.result === 'pass' ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-700'}`}>{t.result === 'pass' ? 'PASS' : FAILED}</span>
         {torrU(t.start_torr)}{n.delta != null ? ` → ${torrU(Number(t.start_torr) + n.delta)} · Δ +${torr(n.delta)} Torr` : ''}
         {n.laps.length ? ` · laps (+0.0010 Torr each) ${n.laps.map(fmtSec).join(' · ')}` : n.secs ? ` · ${Math.round(n.secs / 6) / 10} min` : ''}
-        {n.rate != null ? <b> · {torr(n.rate)} Torr/min</b> : ''}</p>; })}
+        {n.rate != null ? <b> · {rateU(describeSaved(t).rate)}</b> : ''}{describeSaved(t).reason ? ` · ${describeSaved(t).reason}` : ''}</p>; })}
   </div>);
 }
 
 /** post leak rate in the Result (owner 20-12-2026): taken from the signed post-leak test; only an Admin may change it.
  *  With no recorded test (skipped / old cycle) it can be typed in. */
 function PostLeakRate({ rec, admin, edit, setEdit, value, onChange }: { rec: number | null; admin: boolean; edit: boolean; setEdit: (v: boolean) => void; value: string; onChange: (v: string) => void }) {
-  if (rec == null || edit) return (<div className="space-y-1"><Num label="Post leak rate" unit="Torr/min" value={value} onChange={onChange} placeholder={rec != null ? torr(rec) : '0.0010'} />
-    {rec != null && <button type="button" onClick={() => { onChange(''); setEdit(false); }} className="text-sm text-slate-600 underline">Use the recorded {torr(rec)} Torr/min</button>}</div>);
+  const recM = rec == null ? '' : (Math.round(rec * 1e5) / 100).toFixed(2);
+  if (rec == null || edit) return (<div className="space-y-1"><Num label="Post leak rate" unit="mTorr/min" value={value} onChange={onChange} placeholder={recM || '0.20'} />
+    {rec != null && <button type="button" onClick={() => { onChange(''); setEdit(false); }} className="text-sm text-slate-600 underline">Use the recorded {fromTorrMin(rec)}</button>}</div>);
   return (<div className="flex min-h-12 items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 text-sm ring-1 ring-inset ring-slate-200" aria-label="Post leak rate">
-    <span>Post leak rate <b className="tabular-nums">{torr(rec)} Torr/min</b> <span className="text-xs text-slate-500">· from the post-leak test</span></span>
-    {admin && <button type="button" onClick={() => { onChange(torr(rec)); setEdit(true); }} className="shrink-0 font-semibold text-violet-700">Edit (Admin)</button>}</div>);
+    <span>Post leak rate <b className="tabular-nums">{fromTorrMin(rec)}</b> <span className="text-xs text-slate-500">· from the post-leak test</span></span>
+    {admin && <button type="button" onClick={() => { onChange(recM); setEdit(true); }} className="shrink-0 font-semibold text-violet-700">Edit (Admin)</button>}</div>);
 }

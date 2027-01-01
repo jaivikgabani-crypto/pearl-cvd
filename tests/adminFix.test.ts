@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { digest, type Fix, FIX_LABEL, FIX_GROUPS, fixText, groupOf, pieceForm, pieceGroups, pieceSet } from '@/lib/adminFix';
 
 const w = (iso: string) => iso.slice(0, 10);
@@ -9,11 +9,13 @@ describe('admin corrections in words', () => {
     expect(pieceGroups([{ no: 'F/80', status: 'in_use' }], [{ no: 'F/80', status: 'available' }], true)[0].text).toBe('in use → free'); expect(pieceGroups(null, [{ no: 'B1', colour: 'D' }])[0].text).toBe('colour — → D');
   });
   it('batch corrections say before and after', () => {
+    vi.setSystemTime('2026-12-15'); // a run of the current year is written without it
     expect(fixText({ kind: 'fix_batch_name', old: { machine: null, run: null }, new: { machine: 'PE05', run: 'DEC02-26' } }, w)).toBe('no name → PE05 · DEC 02');
     expect(fixText({ kind: 'fix_cycle_no', old: { cycles: [1, 2] }, new: { cycles: [4, 5] } }, w)).toBe('cycles 1–2 → cycles 4–5');
     expect(fixText({ kind: 'fix_batch_moly', old: { molies: null, holder: 80 }, new: { molies: ['F/90'], holder: 90 } }, w)).toBe('none → F/90 · holder Ø 80 → 90');
     expect(fixText({ kind: 'cancel_start', old: { machine: 'PE05', cycle: 1, start_at: '2026-12-20T00:00:00Z' }, new: { machine_is: 'ready' } }, w)).toBe('PE05 · cycle 1 · started 2026-12-20 · machine ready again');
     expect(fixText({ kind: 'cancel_batch', old: { machine: 'PE04', run: 'DEC03-26' }, new: { 'back in stock': 1 } }, w)).toBe('PE04 · DEC 03 · 1 piece back in stock'); expect(fixText({ kind: 'start_at', old: 1, new: 2 }, w)).toBeNull();
+    vi.useRealTimers();
   });
   it('every kind has a label and one group', () => { for (const k of Object.keys(FIX_LABEL)) expect(FIX_GROUPS.filter(([, , ks]) => (ks as readonly string[]).includes(k))).toHaveLength(1); expect(groupOf('cancel_start')).toBe('cancel'); });
   it('the digest counts this week against the last and groups by factory day', () => {

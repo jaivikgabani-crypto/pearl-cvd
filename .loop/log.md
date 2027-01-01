@@ -166,3 +166,25 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-27 (PR 156) Keyboard-safe entry everywhere, holder map above the keyboard, one laser rules file, Issues / Receives tabs, read-only Run Feed for the floor, Share / Download on photos; migration 0183 `issue_directions` tested on a local database only, NOT applied; staging e2e NOT run (no keys here).
 - 2026-12-27 (PR 157) Measurement standard app-wide, part of a packet with an exact or about rest, own ct for held pieces, own size at Final, multi-photo Share in the viewer; migration 0184 `measure_rules` tested on a local database only, NOT applied; staging e2e NOT run (no keys here).
 - 2026-12-27 (PR 160) Own keyboard bar removed (96 px clear above the native keyboard, holder map pinned), full-screen photo viewer with swipe and zoom, zoom while cropping; UI only, no migration; staging e2e NOT run (no keys here).
+- 2026-12-28 Leak tests in mTorr/min with auto pass/fail, proceed after fail, Admin/Owner alerts; migration 0186 tested on a local database only, NOT applied.
+- 2026-12-28 Department-wise Issues/Receives, 'Only some now' picker + part labels, laser→polish join (0188), Admin shut-down time edit (0189); SQL tested on a local database only, NOT applied; staging e2e not run.
+- 2026-12-28 Box scan search, Excel export, physical check, 'Result by', moly grid; no migration. Unit + mock e2e run; staging e2e not run.
+- 2026-12-29 Entering ct compulsory to laser/polish + vault/stock/hardening polish (0194); SQL + unit + mock e2e on a local database only, migration NOT applied to Neon; staging e2e not run.
+- 2026-12-29 One-off on Neon: DB trip recovery batch 1 (PE23 P1168 C1 + PE20 P1033 C2 go on, PE24 P1080 C7, PE05 P1015 C6, PE11 P1171 C1 live, P1059 C1 backfilled, P1155 C2-ready note); applied, all checks passed. scripts/oneoff/2026-12-29_db_trip_recovery_batch1.sql
+- 2026-12-29 One-off on Neon: PE05 P1015 C6 resume corrected to 28-12 00:04; PJ/0034 + PJ/0035 closed, 31 seeds superseded by P1171 (LJ/0050 still open); applied, all checks passed. scripts/oneoff/2026-12-29_pe05_timing_and_pe11_polish_close.sql
+- 2026-12-29 oneoff pe18_pe12_pe25_jun01_cutover: P1162 loaded on PE18 (C3, 63.975 ct), P1014 C1-C4 backfilled and on PE12 for C5 (31 pcs, 2 held, PE12 still needs cleaning), PE25/P00208 C2 placeholder + C3, 36 pcs for C4 (B23814-B23822 new).
+- 2026-12-29 oneoff fix_pe13_p1155_pkt54_c2_weight_height: PKT-54 55.730 ct / 1.56 mm -> 55.455 ct / 1.49 mm (21 pcs, C2 ready, not started).
+- 2026-12-29 One-off on Neon: PE22 P1059 C1 end 180.155 ct, PKT-35 150.520 ct / 3.179 mm -> 139.050 ct / 3.08 mm (C2 ready); PE05 C6 times and PJ/0034 + PJ/0035 were already done, only asserted. scripts/oneoff/2026-12-29_pe05_pe11_pe22_final_fixes.sql
+- 2026-12-29 Migration 0199 applied to Neon by hand: floor_batch_json.weight_now takes the saved continuation weight first (P1155 55.455 and 7 more batches); PE25/P00208 machine cleared so the floor list shows it. supabase/migrations/0199_floor_weight_continuation.sql
+- 2026-12-29 PR card height mm + C1 seed height on Result + MKB audit: no migration; 1000+ unit, mock screens pass; worker 2,710 KiB.
+- 2026-12-30 One-off on Neon: PE22 P1059 C2 (running) = 33 pcs, B21511 held in PKT-35 (1.320 mm, not weighed alone); 139.050 ct / 3.08 mm now over the 33. scripts/oneoff/2026-12-30_pe22_p1059_hold_1pc_b21511.sql
+- 2026-12-30 PR 182: migration 0201 (PLC idle power, 5-min cadence, Treatment recipe, chamber) NOT applied live; Run Feed v2 (grouped moves, PLC+operator card, detail sheets, pinned header); scrub charts, recipe badge, O2 gated; worker +5.6 KiB gzip (2,725 KiB).
+- 2026-12-30 One-off on Neon: PKT-58 (B23823-B23832, 232.240 ct) in_batch -> available after polish PJ/0037; its batch PE08/P00157 was finished. scripts/oneoff/2026-12-30_unstick_pkt58_blocks.sql
+- 2026-12-30 PR 183: admin observation chips (migration 0202, NOT applied live) + drag to pick on defect and watch holder maps.
+2026-12-30 PR #184: polish waves (0203, not applied): per-wave record, join by batch/source packet, follow-up link, take a wave off; typed total voided when pieces change.
+2026-12-30 PR #184 r2: received-of-total strip, in-card accept, partial-send note, W tags, take-off ct recomputed (0203, not applied).
+2026-12-30 PR #185: two-stage hold handover + audit, /hold/custody, Vault packets + labels (0204, not applied).
+- 2026-12-31 weekly-security: Neon prod a/c/d clean, b=46 deny-all tables; Dependabot off, CodeQL 403; npm audit 3 high (ws via wrangler, fixed by #112); 0205 replaces #138's unapplied 0160 (needs Neon migration, owner applies); no staging env, advisors skipped
+2026-12-30 PR: Lab Stock Today (Admin only) + one status per lot (REJECT vs Hold for Laser badge); no migration.
+2026-12-31 PR #186: held pieces in no packet (OK and REJECT) need packet + label before a Vault box, also when recorded in one; no migration.
+2026-12-31 PR: Make a batch is one polished-first flow (majority wins = next cycle); closed batches no longer keep polished pieces in_batch; migration 0205 (not applied).

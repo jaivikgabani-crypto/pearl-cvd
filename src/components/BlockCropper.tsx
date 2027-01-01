@@ -38,7 +38,7 @@ export default function BlockCropper({ job, onClose, hidden = false }: { job: Cr
   const [data, setData] = useState<{ cells: CropCell[]; cycles: CycleTimes[]; batch: CropBatch | null } | null>(null);
   const [rowsAsk, setRowsAsk] = useState(false); const [rowsSaved, setRowsSaved] = useState<string | null>(null); const [dia, setDia] = useState(''); const [seed, setSeed] = useState(''); const [pick, setPick] = useState(0); const photo = job.photos[pick];
   const cycle = data ? job.cycle ?? photoCycle({ cycle_no: photo.cycle_no, taken_at: photo.taken_at }, data.cycles) : null;
-  const cells = useMemo(() => (data && cycle != null ? cellsInCycle(data.cells, cycle) : []), [data, cycle]);
+  const cells = useMemo(() => (data && cycle != null ? cellsInCycle(data.cells ?? [], cycle) : []), [data, cycle]);
   const known = rowsKnown(cells); const name = usePeNames(cells.map((c) => c.piece_no));
   const canvas = useRef<HTMLCanvasElement | null>(null); const [size, setSize] = useState<{ c: HTMLCanvasElement; v: number } | null>(null);
   const [rowText, setRowText] = useState<string | null>(null);   // null = the rows of the layout
@@ -117,7 +117,7 @@ export default function BlockCropper({ job, onClose, hidden = false }: { job: Cr
   };
 
   // "Save rows to batch" (0162): an old batch without rows gets the rows checked here, once. Later corrections: Correct layout (Shift Incharge / Admin)
-  const bt = data?.batch ?? null; const now = data?.cells.filter((c) => c.held_at_cycle == null).length ?? 0;
+  const bt = data?.batch ?? null; const now = (data?.cells ?? []).filter((c) => c.held_at_cycle == null).length ?? 0;
   const inOrder = cells.every((c, i) => !i || cells[i - 1].cell_no < c.cell_no);   // numbers that do not follow the places are set right in Correct layout
   const mayRows = !!bt && !known && !bt.layout && ['loaded', 'growing'].includes(bt.status) && can('floor.load_batch') && cells.length > 0 && now === cells.length && inOrder && !job.after;
   const rowsSize = Number(bt?.seed_size) || Number(seed) || 0, savedD = holderMm(bt?.holder_size, rowsSize), rowsD = savedD ?? (Math.round(Number(dia)) || 0);

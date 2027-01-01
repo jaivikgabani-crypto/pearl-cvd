@@ -2,8 +2,9 @@
 // The holder, drawn in mm: one picture for Make a batch, the machine page, Report defect, Start cycle and Correct layout (owner
 // 23-12-2026). (L) lower side on top, (F) front at the bottom, as on the paper drawing. Shows only what it is given; every rule is in
 // lib/layout. Drag: mouse at once, finger after a short press (so the page still scrolls); no library, pointer events only.
-import { type CSSProperties, type PointerEvent as PE, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type PointerEvent as PE, useCallback, useEffect, useRef, useState } from 'react';
 import { drawnRadius, type Slot } from '@/lib/layout';
+import { useDragPick } from '@/lib/useDragPick';
 
 export type HolderCell = Slot & { /** number of the place */ no?: number | null; /** big line (height) */ main?: string | null; /** small line, on a wide screen only (L × W) */ sub?: string | null;
   /** short defect code */ tag?: string | null; look: keyof typeof LOOK; /** the chosen one */ sel?: boolean; /** a piece that is there, though it has no colour yet (look 'empty') */ piece?: boolean; /** can be dragged */ grab?: boolean; aria: string; pressed?: boolean; style?: CSSProperties };
@@ -17,9 +18,15 @@ const LOOK = {
 } as const;
 const PRESS_MS = 260;
 
-export default function HolderGrid({ D, size, cells, label, onTap, onMove, mini, className, known = true }: { /** holder Ø, mm: the real one */ D: number; /** false: no Ø saved, the circle is only round the pieces */ known?: boolean; /** seed size, mm */ size: number; cells: HolderCell[]; label: string;
-  onTap?: (c: HolderCell) => void; onMove?: (from: HolderCell, to: HolderCell) => void; /** small copy: numbers only, no sides written */ mini?: boolean; className?: string }) {
+export default function HolderGrid({ D, size, cells, label, onTap, onMove, pickDrag, mini, className, known = true }: { /** holder Ø, mm: the real one */ D: number; /** false: no Ø saved, the circle is only round the pieces */ known?: boolean; /** seed size, mm */ size: number; cells: HolderCell[]; label: string;
+  onTap?: (c: HolderCell) => void; onMove?: (from: HolderCell, to: HolderCell) => void; /** several pieces are ticked: tap one or drag across them. Never with onMove */ pickDrag?: { picked: number[]; set: (nos: number[]) => void }; /** small copy: numbers only, no sides written */ mini?: boolean; className?: string }) {
   const svg = useRef<SVGSVGElement>(null);
+  // the tiles that can be ticked: places with a piece on them
+  const keyOf = (c: HolderCell) => (pickDrag && !mini && c.piece && c.no != null ? String(c.no) : undefined);
+  const paintBy = useDragPick(cells.map(keyOf).filter((k): k is string => !!k), (pickDrag?.picked ?? []).map(String), (keys) => { navigator.vibrate?.(8); pickDrag?.set(keys.map(Number)); });
+  const { attach, bind: paintBind } = paintBy;
+  const detach = useRef<(() => void) | undefined>(undefined);
+  const setSvg = useCallback((el: SVGSVGElement | null) => { svg.current = el; detach.current?.(); detach.current = attach(el); }, [attach]);
   const [drag, setDrag] = useState<{ from: HolderCell; x: number; y: number; over: HolderCell | null; touch: boolean } | null>(null);
   const live = useRef(drag); const put = (d: typeof drag) => { live.current = d; setDrag(d); };
   const start = useRef<{ c: HolderCell; px: number; py: number; id: number; touch: boolean; t?: ReturnType<typeof setTimeout> } | null>(null); const moved = useRef(false);
@@ -50,6 +57,13 @@ export default function HolderGrid({ D, size, cells, label, onTap, onMove, mini,
   const tiny = s / (2 * rim) < 0.085;   // over ~11 in a row: the height does not fit any more, the number does
   const square = (c: HolderCell, x: number, y: number, ghost = false) => { const [box, ink] = LOOK[!ghost && drag?.over === c ? 'target' : c.look]; const st = !ghost && drag?.over === c ? undefined : c.style; const w = s * 0.96;
     const two = !!c.main && !tiny && !mini;
+    // an empty place is only a square of the moly's grid, never a blank piece (28-12-2026); it lights up and shows + when it can be tapped
+    if (c.look === 'empty' && !c.piece && !ghost && drag?.over !== c) { const add = !!onTap && !mini; return <>
+      <rect x={x - s / 2} y={y - s / 2} width={s} height={s} strokeWidth={s * 0.018} className={`fill-transparent stroke-slate-300 ${add ? 'group-hover:fill-slate-500/15 group-focus-visible:fill-slate-500/15' : ''}`} />
+      {c.sel && <rect x={x - w / 2} y={y - w / 2} width={w} height={w} rx={s * 0.13} strokeWidth={s * 0.11} className="fill-none stroke-sky-500" />}
+      {c.no != null && <text x={x} y={y + s * 0.11} textAnchor="middle" fontSize={s * 0.3} className={`fill-slate-500 ${add ? 'group-hover:opacity-0 group-focus-visible:opacity-0' : ''}`}>{c.no}</text>}
+      {add && <text x={x} y={y + s * 0.2} textAnchor="middle" fontSize={s * 0.6} aria-hidden className="fill-slate-600 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">+</text>}
+    </>; }
     return <>
       <rect x={x - w / 2} y={y - w / 2} width={w} height={w} rx={s * 0.13} strokeWidth={s * 0.035} strokeDasharray={c.look === 'off' ? `${s * 0.1} ${s * 0.1}` : undefined} className={box} style={st} />
       {c.sel && <rect x={x - w / 2} y={y - w / 2} width={w} height={w} rx={s * 0.13} strokeWidth={s * 0.11} className="fill-none stroke-sky-500" />}
@@ -62,14 +76,15 @@ export default function HolderGrid({ D, size, cells, label, onTap, onMove, mini,
   return (
     <div className={className}>
       {!mini && <p className={edge} aria-label="Lower side">(L) LOWER</p>}
-      <svg ref={svg} viewBox={`${-R} ${-R} ${2 * R} ${2 * R}`} role="group" aria-label={label} className="block w-full touch-manipulation select-none [-webkit-touch-callout:none]"
-        onPointerMove={move} onPointerUp={() => drop(true)} onPointerCancel={() => drop(false)} onContextMenu={(e) => { if (onMove) e.preventDefault(); }}>
+      <svg ref={setSvg} {...(pickDrag ? paintBind : {})} viewBox={`${-R} ${-R} ${2 * R} ${2 * R}`} role="group" aria-label={label} className="block w-full touch-manipulation select-none [-webkit-touch-callout:none]"
+        {...(onMove ? { onPointerMove: move, onPointerUp: () => drop(true), onPointerCancel: () => drop(false) } : {})} onContextMenu={(e) => { if (onMove || pickDrag) e.preventDefault(); }}>
         <circle cx={0} cy={0} r={rim} className="fill-slate-100 stroke-slate-400" strokeWidth={D / 250} strokeDasharray={known ? undefined : `${D / 40} ${D / 40}`} />
-        {cells.map((c) => (
-          <g key={`${c.row}-${c.col}`} role={onTap && !mini ? 'button' : 'img'} aria-label={c.aria} aria-pressed={onTap && !mini ? c.pressed ?? (c.sel || undefined) : undefined} data-cell={c.no ?? ''} tabIndex={onTap && !mini ? 0 : undefined}
-            className={`outline-none focus-visible:[&>rect]:stroke-sky-500 ${onTap ? 'cursor-pointer' : ''} ${drag?.from.row === c.row && drag.from.col === c.col ? 'opacity-30' : ''}`}
-            onPointerDown={(e) => down(e, c)} onClick={() => { if (moved.current) { moved.current = false; return; } onTap?.(c); }}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap?.(c); } }}>{square(c, c.x, c.y)}</g>))}
+        {cells.map((c) => { const k = keyOf(c); const tap = !mini && !!(onTap || k); return (
+          // the hit is the square, never a label: a label that changes mid-drag would take the finger's events with it
+          <g key={`${c.row}-${c.col}`} data-pick={k} role={tap ? 'button' : 'img'} aria-label={c.aria} aria-pressed={tap ? c.pressed ?? (c.sel || undefined) : undefined} data-cell={c.no ?? ''} tabIndex={tap ? 0 : undefined}
+            className={`group outline-none focus-visible:[&>rect]:stroke-sky-500 ${tap ? 'cursor-pointer' : ''} ${k ? 'touch-none [&>text]:pointer-events-none' : ''} ${drag?.from.row === c.row && drag.from.col === c.col ? 'opacity-30' : ''}`}
+            onPointerDown={(e) => down(e, c)} onClick={() => { if (moved.current) { moved.current = false; return; } if (k) paintBy.click(k); else onTap?.(c); }}
+            onKeyDown={(e) => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); if (k) { paintBy.typed(); paintBy.click(k); } else onTap?.(c); }}>{square(c, c.x, c.y)}</g>); })}
         {drag && <g className="pointer-events-none opacity-90">{square({ ...drag.from, sel: true }, drag.x, drag.y - (drag.touch ? s * 0.6 : 0), true)}</g>}
       </svg>
       {!mini && <p className={edge} aria-label="Front side">(F) FRONT</p>}

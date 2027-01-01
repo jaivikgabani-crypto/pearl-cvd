@@ -37,16 +37,18 @@ async function probe(to: string | null, extra: Record<string, unknown> = {}) {
   // a dead tap is recorded only when something was really stuck (not a button that simply changes nothing)
   if (!to && ![screen, server, storage].some(hung) && parseInt(String(extra.blocked ?? '0')) < 1000) return rec;
   try { const all = JSON.parse(localStorage.getItem(STUCK_KEY) || '[]') as unknown[]; localStorage.setItem(STUCK_KEY, JSON.stringify([rec, ...all].slice(0, 5))); } catch { /* */ }
-  void import('@sentry/nextjs').then((S) => S.captureMessage(to ? 'stuck screen change' : 'dead tap', { level: 'warning', extra: rec })).catch(() => {});
+  void import('@/lib/sentryClient').then((S) => S.captureMessage(to ? 'stuck screen change' : 'dead tap', { level: 'warning', extra: rec })).catch(() => {});
   return rec;
 }
 // the phone's storage (IndexedDB) answering? On phones it can stop answering after the app was in the background; every save and
 // person switch waits on it, so a tap lights up and nothing happens. A reload opens a fresh connection; saved work is in it already.
 const storageAnswers = (ms: number) => within(import('@/lib/db').then(({ kvGet }) => kvGet('boot')), ms).then((r) => !hung(r));
+/** dead only when a second, fresh question gets no answer either: right after waking from sleep the first can be slow (PEARL-CVD-4, 23-12-2026) */
+export const storageDead = async (ask: (ms: number) => Promise<boolean> = storageAnswers) => !(await ask(3000)) && !(await ask(1500));
 // A tap is dead when nothing changed and no screen opened. A tap that opened the print dialog is not: the dialog holds the
 // page (2–41 s) and nothing changes behind it (Sentry PEARL-CVD-3/4: every Print on labels, boxes, challan was reported).
 // Nor is a tap that took the page away (📷 opens the camera / file picker: page hidden or blurred; PEARL-CVD-4, 15-12-2026).
-export const tapWasDead = (t: { changed: boolean; moved: boolean; printedAt: number; leftAt?: number; t0: number }) => !t.changed && !t.moved && t.printedAt < t.t0 && (t.leftAt ?? 0) < t.t0;
+export const tapWasDead = (t: { changed: boolean; moved: boolean; printedAt: number; leftAt?: number; busy?: boolean; t0: number }) => !t.busy && !t.changed && !t.moved && t.printedAt < t.t0 && (t.leftAt ?? 0) < t.t0;
 /** What a tap changed on the screen, watched from <html> (not <body>): the ☀/☾ toggle changes only <html data-theme> (PEARL-CVD-4,
  *  21-12-2026: every theme tap was reported dead). Changes inside the header (the tapped button's own icon) don't count. */
 export function watchTap(doc: Document) {
@@ -92,7 +94,7 @@ export default function SwRegister() {
       if (document.visibilityState !== 'visible') return;
       void check();
       // back from the background: storage that no longer answers freezes every tap (owner 10-12-2026) -> reload at once
-      void storageAnswers(3000).then((ok) => { if (!ok && !typing()) { void probe(null, { why: 'storage dead after resume' }); reloadOnce(); } });
+      void storageDead().then((dead) => { if (dead && !typing()) { void probe(null, { why: 'storage dead after resume' }); reloadOnce(); } });
     };
     // a tapped button that changes nothing on the screen in 4 s: find out what is stuck (Phone check + Sentry). Recover only when a
     // check proves it: storage not answering -> reload; the site not answering through the offline helper -> switch it off and reload.
@@ -106,7 +108,7 @@ export default function SwRegister() {
       const from = window.location.href; const t0 = performance.now(); const w = watchTap(document);
       tapT = setTimeout(() => {
         w.stop(); tapT = undefined;
-        if (!tapWasDead({ changed: w.changed(), moved: window.location.href !== from, printedAt, leftAt, t0 })) return;
+        if (!tapWasDead({ changed: w.changed(), moved: window.location.href !== from, printedAt, leftAt, busy: !!b.querySelector('[aria-busy="true"]'), t0 })) return;
         const late = Math.round(performance.now() - t0 - 4000);   // > 0: the phone's main thread was blocked that long
         void probe(null, { why: 'dead tap', tap: (b.innerText || b.getAttribute('aria-label') || '').slice(0, 40), blocked: `${late} ms` }).then((r) => {
           if (typing()) return;

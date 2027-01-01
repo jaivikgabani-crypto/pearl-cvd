@@ -7,19 +7,25 @@ import KodllinRecord from '@/components/KodllinRecord';
 import PhotoView from '@/components/PhotoView';
 import { usePlotUrls } from '@/lib/plots';
 import { useState } from 'react';
-import { act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, nextCycleNo, stoppedSince, batchHint } from '@/lib/floor';
+import { hhmm, act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, nextCycleNo, stoppedSince, batchHint } from '@/lib/floor';
+import { plcOf, useTelemetry } from '@/lib/telemetry';
+import PlcMark from './PlcMark';
 import { cleaningProgress, isPlainAdmin } from '@/lib/sop';
 import HandoverCard from './HandoverCard';
+import PauseEdit from './PauseEdit';
+import ShutdownEdit from './ShutdownEdit';
 import PrepCard, { useMayPrep } from './PrepCard';
 import DownCard from '@/components/maintenance/DownCard';
 import HolderMap from './HolderMap';
 import LeakHistory from './LeakHistory';
+import { describeSaved, FAILED, machineLeakFailures, phaseName, rateU } from '@/lib/leakRules';
 import { LockedLine, TimeLock, useTimeLock } from './TimeLock';
 import { LOCK_OLD, lockFresh } from '@/lib/timeLock';
 import { downText, REASONS } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { isOwner } from '@/lib/desk';
+import { useRecipesHidden } from '@/lib/recipeLock';
 import { mayRunFeed } from '@/lib/runFeed';
 import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 
@@ -27,7 +33,7 @@ export type View = 'overview' | 'checklist' | 'load' | 'start' | 'reading' | 'pr
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
-  const { person, can, boot } = useSession(); const { gate, pinEl } = usePinGate();
+  const { person, can, boot } = useSession(); const { gate, pinEl } = usePinGate(); const recipeHidden = useRecipesHidden();
   const plots = usePlotUrls([m.state === 'operational' ? m.cycle?.id : null]); const plot = m.cycle ? plots[m.cycle.id] : undefined;
   const [downReason, setDownReason] = useState(''); const [askDown, setAskDown] = useState(false); const [code, setCode] = useState('');
   const nextCycle = nextCycleNo(m.batch);
@@ -67,7 +73,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   const runView = m.state === 'operational' ? actions.find((a) => a.view === 'running') : undefined;
   const others = actions.filter((a) => a !== primary && a !== runView && !(a.primary && prep.may && a.view === prep.v?.view));
   const age = (iso?: string | null) => fmtHours(hoursSince(iso));
-  const stopped = stoppedSince(m.cycle); const depH = m.state === 'operational' ? depositionHours(m.cycle) : null;
+  const stopped = stoppedSince(m.cycle); const tel = useTelemetry(person?.personId); const plc = plcOf(tel.list, m.cycle?.id);
+  const depH = m.state === 'operational' ? (plc?.growth_h || depositionHours(m.cycle)) : null;
   const head = shut ? { t: 'Shut down · result due', s: `Shut down ${fmt(m.cycle!.shutdown_at)} · deposition ${fmtHours(depH)} (frozen) · resume same cycle, or post-leak test → open the chamber → result` }
     : stopped ? { t: 'Stopped · methane off', s: `Since ${fmt(stopped)} · deposition ${fmtHours(depH)} · resume when it runs again` }
     : m.state === 'operational' ? { t: 'Growing', s: `Deposition ${fmtHours(depH)} · last reading ${m.last_reading ? `${age(m.last_reading.taken_at)} ago` : 'none'}` }
@@ -79,6 +86,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
     : { t: 'Clean · free', s: waiting ? `${waiting} batch${waiting > 1 ? 'es' : ''} waiting — start one` : 'No batch waiting' };
   return (
     <div className="space-y-5">
+      {machineLeakFailures(m).map((t) => { const d = describeSaved(t); return <p key={t.id} className="rounded-xl bg-red-500/10 p-3 text-sm font-semibold text-red-800" role="alert">
+        ⚠ {FAILED} · {phaseName(t.phase)}{d.rate != null ? ` · ${rateU(d.rate)}` : ''}<span className="block font-normal">{[d.reason, t.by, fmt(t.at)].filter(Boolean).join(' · ')}</span></p>; })}
       <PrepCard m={m} floor={floor} go={go} />
       {prep.v?.kind !== 'prep' && !(m.state === 'down' && m.maintenance && !m.batch && !m.pending) && <Card>
         <div className="flex items-start gap-3">
@@ -87,12 +96,13 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
             {m.state === 'operational' && m.cycle && <p className="mb-1.5 flex flex-wrap items-center gap-2">
               <span className="flex min-w-0 text-xl">{m.batch ? <PeCode no={m.batch.batch_no} hint={batchHint(m.batch, m)} now serial={false} /> : <BatchName machine={m.code} run={m.cycle.run_no} asTitle />}</span>
               <span aria-label={`Cycle ${m.cycle.cycle_no}`} className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-base font-semibold leading-none text-slate-800">Cycle {m.cycle.cycle_no}</span></p>}
-            <p className="text-xl font-bold">{head.t}</p><p className="text-sm text-slate-500">{head.s}</p>
+            <p className="text-xl font-bold">{head.t}</p><p className="text-sm text-slate-500">{head.s}{plc?.growth_h && m.state === 'operational' ? <PlcMark /> : null}</p>
+            {plc && m.state === 'operational' && <p className="text-xs text-slate-600">{hhmm(plc.growth_h)} growth · {hhmm(plc.treatment_h)} treatment · {hhmm(plc.total_h)} total</p>}
             {m.batch && <p className="mt-2 flex flex-wrap items-center gap-x-1 text-sm">{m.state !== 'operational' ? <PeCode no={m.batch.batch_no ?? 'New batch (number on sync)'} hint={batchHint(m.batch, m)} now /> : <span className="text-slate-500">{m.batch.batch_no ?? 'New batch (number on sync)'}</span>}
               <span className="text-slate-500"> · {m.batch.total_pieces} pcs{Number(m.cycle?.weight_entering ?? m.batch.weight_now ?? m.batch.total_weight) ? ` · ${Number(m.cycle?.weight_entering ?? m.batch.weight_now ?? m.batch.total_weight).toFixed(2)} ct` : ''}{m.cycle?.run_no && m.state !== 'operational' ? ` · ${m.cycle.run_no}` : ''}</span></p>}</div>
           {plot && <PhotoView src={plot} alt={`Plotting photo ${m.code}`} className="h-16 w-16" />}
         </div>
-        {m.state === 'operational' && m.cycle && m.batch && <RecipeBox m={m} floor={floor} />}
+        {m.state === 'operational' && m.cycle && m.batch && !recipeHidden && <RecipeBox m={m} floor={floor} />}
         {!!m.pending && <p className="mt-3 rounded-lg bg-slate-500/10 p-2 text-xs text-slate-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
       </Card>}
 
@@ -142,8 +152,9 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
         <Section title="Details">
           <Card><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             {m.cycle && <><dt className="text-slate-500">Started</dt><dd className="min-w-0"><StartTime m={m} /></dd></>}
-            {m.cycle?.shutdown_at && <><dt className="text-slate-500">Shut down</dt><dd className="min-w-0"><StartTime m={m} field="shutdown_at" /></dd></>}
+            {m.cycle?.shutdown_at && <><dt className="text-slate-500">Shut down</dt><dd className="min-w-0">{fmt(m.cycle.shutdown_at)}<ShutdownEdit m={m} /></dd></>}
             {(m.cycle?.segments?.length ?? 0) > 1 && <><dt className="text-slate-500">Stops</dt><dd>{m.cycle!.segments!.filter((g) => g.end_reason === 'stop').map((g) => `${fmt(g.end_at)}${g.note ? ` · ${g.note}` : ''}`).join(' · ')}</dd></>}
+            {m.cycle && <dd className="col-span-2 min-w-0 empty:hidden"><PauseEdit m={m} /></dd>}
             {m.batch?.recipe && <><dt className="text-slate-500">Recipe</dt><dd>{m.batch.recipe}</dd></>}
             {m.batch?.moly_stacking_text && <><dt className="text-slate-500">Moly</dt><dd>{m.batch.moly_stacking_text}</dd></>}
             {m.capacity_kw && <><dt className="text-slate-500">Capacity</dt><dd>{m.capacity_kw} kW</dd></>}
@@ -195,27 +206,26 @@ function RecipeBox({ m, floor }: { m: Machine; floor: Floor }) {
 const istInput = (iso: string) => new Date(new Date(iso).getTime() + 330 * 60_000).toISOString().slice(0, 16);
 const fromIst = (v: string) => new Date(`${v}:00+05:30`).toISOString();
 
-/** start / shut-down time of the cycle (owner 19-12-2026): locked; only an admin (not the owner) changes it, with PIN + a one-line reason,
- *  logged in admin_overrides for the owner (was a floor edit, 14-12-2026) */
-export function StartTime({ m, field = 'start_at' }: { m: Machine; field?: 'start_at' | 'shutdown_at' }) {
+/** start time of the cycle (owner 19-12-2026): locked; only an admin (not the owner) changes it, with PIN + a one-line reason,
+ *  logged in admin_overrides for the owner (was a floor edit, 14-12-2026). The shut-down time: ShutdownEdit (0189). */
+export function StartTime({ m }: { m: Machine }) {
   const { person, boot } = useSession(); const { gate, pinEl } = usePinGate();
-  const c = m.cycle!; const cur = (field === 'start_at' ? c.start_at : c.shutdown_at) ?? c.start_at;
+  const c = m.cycle!; const cur = c.start_at;
   const [open, setOpen] = useState(false); const [val, setVal] = useState(''); const [note, setNote] = useState('');
   const canEdit = isPlainAdmin(person, boot) && m.state === 'operational';
-  const future = !!val && new Date(fromIst(val)).getTime() > Date.now() + (field === 'shutdown_at' ? 5 * 60_000 : 0);
-  const name = field === 'start_at' ? 'start time' : 'shut-down time';
+  const future = !!val && new Date(fromIst(val)).getTime() > Date.now();
   return (<>
     <div className="flex flex-wrap items-center gap-2">{fmt(cur)} <span className="text-xs text-slate-500">🔒</span>
       {canEdit && !open && <button type="button" onClick={() => { setVal(istInput(cur)); setOpen(true); }} className="text-sm font-semibold text-violet-700">Admin edit</button>}</div>
     {open && <div className="mt-2 w-full space-y-2">
-      <input type="datetime-local" aria-label={`New ${name}`} className="h-12 w-full rounded-xl border border-slate-300 px-3" value={val} max={istInput(new Date().toISOString())} onChange={(e) => setVal(e.target.value)} />
+      <input type="datetime-local" aria-label={`New start time`} className="h-12 w-full rounded-xl border border-slate-300 px-3" value={val} max={istInput(new Date().toISOString())} onChange={(e) => setVal(e.target.value)} />
       {val && future && <p className="text-xs text-red-700">The time cannot be in the future</p>}
-      <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Why? (one line, needed)" aria-label={`Reason for ${name} change`} value={note} onChange={(e) => setNote(e.target.value)} />
+      <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Why? (one line, needed)" aria-label={`Reason for start time change`} value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="flex gap-2">
         <Button kind="ghost" onClick={() => { setOpen(false); setNote(''); }}>Cancel</Button>
-        <Button disabled={!val || future || !note.trim() || fromIst(val) === new Date(cur).toISOString()} onClick={() => gate(`Admin: change ${name} on ${m.code}`, async () => {
-          await act('admin.override', { override_id: uuid(), kind: field, machine_id: m.id, cycle_id: c.id, field, value: fromIst(val), reason: note.trim() }, person!.id);
-          setOpen(false); setNote(''); })}>Save {name}</Button>
+        <Button disabled={!val || future || !note.trim() || fromIst(val) === new Date(cur).toISOString()} onClick={() => gate(`Admin: change start time on ${m.code}`, async () => {
+          await act('admin.override', { override_id: uuid(), kind: 'start_at', machine_id: m.id, cycle_id: c.id, field: 'start_at', value: fromIst(val), reason: note.trim() }, person!.id);
+          setOpen(false); setNote(''); })}>Save start time</Button>
       </div></div>}
     {pinEl}</>);
 }

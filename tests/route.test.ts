@@ -31,8 +31,8 @@ describe('facts line', () => {
     expect(avgOf([2, null, 4])).toBe(3); expect(sumOf([2, null])).toBeNull();   // a total with a weight missing would be wrong
   });
 });
-it('the printed label of an issued half names the job that left, the other one the packet that stayed', () => {
-  const id = '00000051-0000-4000-8000-000000000000', job = '00000009-0000-4000-8000-000000000000'; const items = [1, 2, 3].map((n) => ({ id: `i${n}`, no: `B${n}`, type: 'block', weight: 1, height: 1 }));
-  const { labels: l } = issueLabels({ [id]: { box: { id, box_no: 'PKT-12', items } as unknown as PBox, ids: ['i1'] } }, { [id]: { machine: 'PE04', run: 'DEC01-26', cycle: 5, split_seq: 0 } as never }, { kind: 'laser', id: job });
-  const [out, stay] = l.map((x) => readScan(x.qr!)); expect(out.job).toMatchObject({ kind: 'laser', id: job }); expect(out.oldHalf).toBe(false); expect(out.job?.no).toBe('PKT-12-A'); expect(stay.box?.no).toBe('PKT-12');
+it('the two halves of a split packet print short codes: -A the part that left, the other one the packet that stayed', () => {
+  const id = '00000051-0000-4000-8000-000000000000'; const items = [1, 2, 3].map((n) => ({ id: `i${n}`, no: `B${n}`, type: 'block', weight: 1, height: 1 }));
+  const { labels: l } = issueLabels({ [id]: { box: { id, box_no: 'PKT-12', items } as unknown as PBox, ids: ['i1'] } }, { [id]: { machine: 'PE04', run: 'DEC01-26', cycle: 5, split_seq: 0 } as never });
+  const [out, stay] = l.map((x) => readScan(x.qr!)); expect(l.map((x) => x.qr)).toEqual(['PKT-12-A', 'PKT-12']); expect(out.box?.no).toBe('PKT-12-A'); expect(stay.box?.no).toBe('PKT-12');
 });

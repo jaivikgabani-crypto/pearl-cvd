@@ -8,6 +8,7 @@ import { useBoxWaiting } from '@/lib/boxWaiting';
 import { useHandovers } from '@/lib/handover';
 import { useSession } from '@/lib/session';
 import { canLogOut, LogOutButton, useUnsent } from '@/components/AppShell';
+import { RecipeLockSettings } from '@/components/RecipeLock';
 import PasskeySettings from '@/components/passkey/PasskeySettings';
 import Icon from '@/components/Icon';   // one per row (owner 09-12-2026 "add icons for each tab")
 
@@ -45,6 +46,7 @@ export default function More() {
   const groups: [string, { href: string; title: string; sub: string; ic: string; show: boolean }[]][] = [
     ['Inventory & Vault', [
       { href: '/hold', title: 'Hold', sub: 'Pieces taken out of a batch', ic: 'hold', show: can('admin.manage') },
+      { href: '/hold/custody', title: 'Hold handover', sub: 'Hand held pieces to Deenanath · verify', ic: 'hold', show: can('admin.manage') || can('floor.start_cycle') },
       { href: '/stock?tab=purchases', title: 'Purchases', sub: 'Seeds, blocks and moly bought', ic: 'purchase', show: can('stock.view') },
       { href: '/final', title: 'Final pieces · issue to owner', sub: 'Final details, issue slips', ic: 'final', show: can('stock.view') || can('machines.view') },
       // owner 23-12-2026: the owner only (is_owner); no admin, operator, laser or polish person sees it, here or by its address
@@ -77,6 +79,7 @@ export default function More() {
       <Section title="Appearance">
         <Tabs value={theme} onChange={(v) => { setT(v); setTheme(v); }} items={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} />
       </Section>
+      <RecipeLockSettings />
       <PasskeySettings />
       <Section title="Signed in"><List>
         <Row lead={<Icon k="person" />} title={person?.name ?? '—'} sub={`${boot?.device.label ?? ''} · ${boot?.site.name ?? ''}`} chevron={false} />
