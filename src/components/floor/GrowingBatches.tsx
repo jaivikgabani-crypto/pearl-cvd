@@ -56,7 +56,7 @@ export default function GrowingBatches({ machines, now }: { machines: Machine[];
           </div>
           <div className="space-y-0.5 p-3">
             <p className="flex min-w-0 items-baseline gap-2"><PeCode no={m.batch!.batch_no ?? 'New batch'} hint={batchHint(m.batch!, m)} now /></p>
-            <p className="text-sm text-slate-600"><b className="text-slate-900">{m.batch!.total_pieces || m.batch!.cells.length}</b> pcs{h != null && <> · <b className="text-slate-900">{h.toFixed(2)}</b> mm</>}</p>
+            <p className="text-sm text-slate-600"><b className="text-slate-900">{m.batch!.total_pieces || (m.batch!.cells ?? []).length}</b> pcs{h != null && <> · <b className="text-slate-900">{h.toFixed(2)}</b> mm</>}</p>
             <p className={`truncate text-xs ${late ? 'font-semibold text-red-700' : 'text-slate-500'}`}>
               {run ? `${fmtHours(hoursSince(m.cycle!.start_at, now))} growing · ${none ? 'no reading yet' : `read ${fmtHours(read)} ago`}` : lastCycleNo(m.batch) ? `After cycle ${lastCycleNo(m.batch)}` : 'No cycle yet'}</p>
           </div>

@@ -148,9 +148,9 @@ function LoadForm({ m, floor, pieces: all, done, pick, cont }: LoadProps) {
   const [asNew, setAsNew] = useDraftState(DK, 'as_new', false); const [hold, setHold] = useDraftState<Record<string, string>>(DK, 'hold', {}); const [own, setOwn] = useDraftState<Record<string, string>>(DK, 'own_ct', {}); const [vers, setVers] = useDraftState<Record<string, number>>(DK, 'vers', {});
   const top = majority([...overflow, ...placed].map((c) => c.piece_id), parents); const plan = planOf(top, live, asNew);
   const next = plan.kind === 'next' ? plan.batch : null; const after = plan.kind === 'after' ? plan.m : null;
-  const inNext = useMemo(() => new Set(next?.cells.map((c) => c.piece_id!) ?? []), [next]);
-  const added = next ? placed.filter((c) => !inNext.has(c.piece_id)) : []; const left = next ? next.cells.filter((c) => !usedIds.has(c.piece_id!)) : [];
-  const liveOf = useMemo(() => new Map(live.flatMap((b) => b.cells.map((c) => [c.piece_id!, b] as const))), [live]);
+  const inNext = useMemo(() => new Set((next?.cells ?? []).map((c) => c.piece_id!) ?? []), [next]);
+  const added = next ? placed.filter((c) => !inNext.has(c.piece_id)) : []; const left = next ? (next.cells ?? []).filter((c) => !usedIds.has(c.piece_id!)) : [];
+  const liveOf = useMemo(() => new Map(live.flatMap((b) => (b.cells ?? []).map((c) => [c.piece_id!, b] as const))), [live]);
   // tapping one empty place offers stock, polished batches and the batches already on the holder: never a joined chocolate's piece alone
   const pickable = useMemo(() => {
     if (!pieces || !live.length) return pieces; const polished = new Set(flowCards(floor).filter((c) => c.stage === 'polished').map((c) => c.batch.id)); const on = new Set(cells.map((c) => liveOf.get(c.piece_id)?.id));
@@ -213,7 +213,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
     const rows = cellRows(b); const size = Number(b.layout?.size) || Number(b.seed_size) || ss; const d = Number(b.holder_size) || D;
     setErr(null); setNote(null); if (d > 0) setHolderSize(String(d));
     // the places it has: saved ones, else the old square grid's (never packed anew just because it was picked)
-    const at0 = b.layout?.rows && b.cells.every((c) => c.x != null && c.y != null) ? b.cells : placeCells(b.cells, b).cells;
+    const at0 = b.layout?.rows && (b.cells ?? []).every((c) => c.x != null && c.y != null) ? (b.cells ?? []) : placeCells(b.cells ?? [], b).cells;
     setUndo({ layout, cells }); setByHand(true); setSizeTyped(true); setSeedSize(String(size)); setRowsSet(b.layout?.rows ?? rowsOf(at0)); setOff(b.layout?.off ?? []);
     setCells(at0.map((c, i) => ({ ...cellOf(c as FullCell), piece_id: c.piece_id!, x: c.x ?? 0, y: c.y ?? 0, start_length: rows[i].row[4], start_width: rows[i].row[5], start_height: rows[i].row[6] })));
     return true;

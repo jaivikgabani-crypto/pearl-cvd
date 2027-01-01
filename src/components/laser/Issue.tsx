@@ -43,7 +43,7 @@ type PieceRow = Pieces['blocks'][number];
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 /** a waiting batch whose separated pieces are in the lab: they can go to the laser (again) and come back to the batch (owner 09-12-2026) */
 const piecesInLab = (b: Batch) => b.cycles_done > 0 && !b.last_cycle?.is_final && (b.route?.at ?? 'lab') === 'lab'
-  && b.last_cycle?.output === 'pieces' && b.cells.some((c) => c.piece_type === 'block' && c.piece_id);
+  && b.last_cycle?.output === 'pieces' && (b.cells ?? []).some((c) => c.piece_type === 'block' && c.piece_id);
 // processes written in the Lab ↔ Laser register (owner 02-12-2026)
 // only the processes on the laser tag in use (owner 05-12-2026); the plant head ticks which. No facing / PKT choice any more.
 // batches whose pieces wait in the lab: only those whose cycle ended in the last 30 days are listed; older ones are found by search (owner 09-12-2026)
@@ -53,7 +53,7 @@ const recentEnd = (b: Batch) => Date.now() - new Date(b.last_cycle?.end_at ?? 0)
 // a batch's loose blocks: never the seed's loading weight (start_weight). The floor list has no per-piece weight after a
 // separate-pieces cycle (weighed together), so each shows "—" and the total uses the cycle's weight
 function batchPicks(b: Batch): Pick[] {
-  return b.cells.filter((x) => x.piece_type === 'block' && x.piece_id).map((x) => ({ piece_type: 'block' as const, piece_id: x.piece_id!, piece_no: x.piece_no,
+  return (b.cells ?? []).filter((x) => x.piece_type === 'block' && x.piece_id).map((x) => ({ piece_type: 'block' as const, piece_id: x.piece_id!, piece_no: x.piece_no,
     code: x.barcode ? shortCode('block', x.barcode) : null, weight: null, length: null, width: x.start_width,
     height: Number(b.now_heights?.[String(x.cell_no)] ?? x.start_height ?? 0) || null, batch_no: b.batch_no ?? null }));
 }
@@ -127,8 +127,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   // the laser plan chosen at the Result (0142): a picked chocolate pre-ticks its planned processes and fills Remarks (still editable)
   const planned = useRef(new Set<string>());
   // pieces that still belong to a batch in the Lab (loose, or in a packet after the laser separated them) go on a job of that batch and come back to it
-  const home = useMemo(() => new Set((floor?.batches ?? []).filter(piecesInLab).flatMap((b) => b.cells.map((c) => c.piece_id)).filter((x): x is string => !!x)), [floor]);
-  const homes = picked.map((p) => (floor?.batches ?? []).find((b) => piecesInLab(b) && b.cells.some((c) => c.piece_id === p.piece_id)) ?? null); const mixed = new Set(homes.map((b) => b?.id ?? '')).size > 1;
+  const home = useMemo(() => new Set((floor?.batches ?? []).filter(piecesInLab).flatMap((b) => (b.cells ?? []).map((c) => c.piece_id)).filter((x): x is string => !!x)), [floor]);
+  const homes = picked.map((p) => (floor?.batches ?? []).find((b) => piecesInLab(b) && (b.cells ?? []).some((c) => c.piece_id === p.piece_id)) ?? null); const mixed = new Set(homes.map((b) => b?.id ?? '')).size > 1;
   const jobBatch = forBatch ?? (!mixed ? homes[0] ?? null : null); const planCycle = jobBatch?.last_cycle?.cycle_id ?? null;
   const chocIds = [...picked.filter((p) => p.piece_type === 'chocolate').map((p) => p.piece_id), ...(planCycle ? [`cycle:${planCycle}`] : [])].filter((x) => !planned.current.has(x)).sort().join(',');
   useEffect(() => {
@@ -161,7 +161,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   // the rules (laserRules): what was ticked and what goes with it; facing aims at the average of the pieces unless a height is typed
   const types = [...new Set(picked.map((p) => p.piece_type))]; const done0 = (lotBatch?.route?.steps ?? []).filter((x) => x.dept === 'laser' && x.back_at).flatMap((x) => x.what.split(' · ')[0].split(', ')); const must = needed(ticked, types, done0); const procs = withNeeded(ticked, types, done0);
   const heights = picked.flatMap((p) => { if (p.piece_type !== 'chocolate') return [p.height]; const b = (floor?.batches ?? []).find((x) => x.last_cycle?.chocolate?.id === p.piece_id); const h = b?.now_heights ?? b?.last_cycle?.final_heights;
-    const each = h ? b!.cells.map((c) => Number(h[String(c.cell_no)])).filter((x) => x > 0) : []; return each.length ? each : [p.height]; });
+    const each = h ? (b!.cells ?? []).map((c) => Number(h[String(c.cell_no)])).filter((x) => x > 0) : []; return each.length ? each : [p.height]; });
   const avg = facesPieces(procs) ? faceDefault(heights) : null; const aim = { face: face ?? (avg ? String(avg.um) : ''), seed: sr, n: per }; const aims = aimOf(procs, aim); const low = avg ? tooLow(heights, aims.face) : 0;
   const again = repeats(lotBatch?.route?.steps, 'laser', procs);
   const route = (boxes: string): Route => ({ from: boxes, to: place(outside ? 'Outside laser' : 'Laser', toName ?? 'choose who'), purpose: [procs.join(' + ') || 'choose the process', aimText(procs, aims.face ?? aims.seed, aims.slices, aims.seed)].filter(Boolean).join(' · ') });
@@ -221,7 +221,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
         <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set([...picked.map((p) => p.piece_id), ...issuedIds])} home={home} onPick={pickPacket} />
         {oldBatches.length > 0 && <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Older batches found">{oldBatches.map((b) => (
           <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 px-3 py-2">
-            <span><span className="mr-2 rounded ui-solid px-1.5 py-0.5 text-[10px] font-bold uppercase">batch</span><PeCode no={b.batch_no ?? 'New batch'} hint={batchHint(b)} now /> · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
+            <span><span className="mr-2 rounded ui-solid px-1.5 py-0.5 text-[10px] font-bold uppercase">batch</span><PeCode no={b.batch_no ?? 'New batch'} hint={batchHint(b)} now /> · {(b.cells ?? []).filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
               <span className="block text-xs text-slate-500">After cycle {lastCycleNo(b)} · separated, in the lab</span></span>
             <span className="font-semibold text-slate-900">Pick all →</span></Link></li>))}</ul>}
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
@@ -260,7 +260,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
           <h3 className="mb-2 font-semibold">Pieces of a batch</h3>
           <ul className="divide-y divide-slate-100">{(floor?.batches ?? []).filter((b) => piecesInLab(b) && recentEnd(b)).map((b) => (
             <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 py-2">
-              <span><PeCode no={b.batch_no ?? 'Batch'} hint={batchHint(b)} now /> · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
+              <span><PeCode no={b.batch_no ?? 'Batch'} hint={batchHint(b)} now /> · {(b.cells ?? []).filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
                 <span className="block text-xs text-slate-500">After cycle {lastCycleNo(b)} · separated, in the lab</span></span>
               <span className="font-semibold text-slate-900">Pick all →</span></Link></li>))}</ul>
         </section>)}

@@ -10,7 +10,7 @@ export interface Parents { batches: Record<string, Parent>; pieces: Record<strin
 export const NO_PARENTS: Parents = { batches: {}, pieces: {} };
 
 /** the waiting batches whose pieces can be put on the holder again */
-export const waiting = (f: Pick<Floor, 'batches'>): Batch[] => (f.batches ?? []).filter((b) => canContinue(b) && b.cells.every((c) => c.piece_id));
+export const waiting = (f: Pick<Floor, 'batches'>): Batch[] => (f.batches ?? []).filter((b) => canContinue(b) && (b.cells ?? []).every((c) => c.piece_id));
 export const cycleOf = (b: Batch) => lastCycleNo(b) || (b.history_last ?? 0);
 /** pieces joined in one chocolate go back in together: none left out, none added */
 export const joined = (b: Batch) => b.last_cycle?.output !== 'pieces';
@@ -19,7 +19,7 @@ export const joined = (b: Batch) => b.last_cycle?.output !== 'pieces';
 export function cellRows(b: Batch): { type: 'seed' | 'block'; row: PieceRow }[] {
   const prev = b.now_heights ?? b.last_cycle?.final_heights ?? {}; const size = Number(b.layout?.size) || Number(b.seed_size) || null;
   const run = b.ident_run ?? b.last_cycle?.run_no ?? null; const machine = b.ident_machine ?? b.last_cycle?.machine ?? null;
-  return b.cells.map((c) => { const h = prev[String(c.cell_no)] ?? (b.changed?.added ? c.start_height : null);   // a piece added since the last cycle has its stock height (0166)
+  return (b.cells ?? []).map((c) => { const h = prev[String(c.cell_no)] ?? (b.changed?.added ? c.start_height : null);   // a piece added since the last cycle has its stock height (0166)
     return { type: c.piece_type, row: [c.piece_id!, c.piece_no, c.barcode ?? '', c.start_weight, c.start_length ?? size, c.start_width ?? size, h ?? null, null, machine, run, null] as unknown as PieceRow }; });
 }
 
@@ -28,7 +28,7 @@ export function withWaiting(server: Parents, live: Batch[]): Parents {
   const out: Parents = { batches: { ...server.batches }, pieces: { ...server.pieces } };
   for (const b of live) {
     out.batches[b.id] = { no: b.batch_no, machine: b.ident_machine ?? b.last_cycle?.machine ?? null, machine_id: null, run: b.ident_run ?? b.last_cycle?.run_no ?? null, cycle: cycleOf(b), state: 'live' };
-    for (const c of b.cells) if (c.piece_id) out.pieces[c.piece_id] = [b.id, cycleOf(b)];
+    for (const c of (b.cells ?? [])) if (c.piece_id) out.pieces[c.piece_id] = [b.id, cycleOf(b)];
   }
   return out;
 }

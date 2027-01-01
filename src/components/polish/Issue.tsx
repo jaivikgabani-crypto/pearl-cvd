@@ -40,11 +40,11 @@ const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 /** batch pieces that can go now (not held); of a batch that went in part, those still to go */
 function batchPicks(b: PolishBatch): Pick[] {
   const now = b.now_heights ?? b.last_cycle?.final_heights ?? {};
-  return [...b.cells].sort((x, y) => x.cell_no - y.cell_no).map((c) => ({ key: `${b.id}:${c.cell_no}`, batch_id: b.id, batch_no: b.batch_no, name: b.ident_run ? batchTitle(b) : null, cell_no: c.cell_no,
+  return [...(b.cells ?? [])].sort((x, y) => x.cell_no - y.cell_no).map((c) => ({ key: `${b.id}:${c.cell_no}`, batch_id: b.id, batch_no: b.batch_no, name: b.ident_run ? batchTitle(b) : null, cell_no: c.cell_no,
     type: c.piece_type, piece_id: c.piece_id ?? null, ver: layoutVer(b), no: c.piece_no, code: null, before: now[String(c.cell_no)] ?? null, side: null }));
 }
 /** every piece a search or a scan may add: the polished ones of such a batch too, for one more pass */
-const allPicks = (b: PolishBatch): Pick[] => (b.rest ? batchPicks({ ...b, cells: [...b.cells, ...b.rest.polished] }) : batchPicks(b));
+const allPicks = (b: PolishBatch): Pick[] => (b.rest ? batchPicks({ ...b, cells: [...(b.cells ?? []), ...b.rest.polished] }) : batchPicks(b));
 
 export default function PolishIssue({ waiting: due, polished = [], pieces, preselect, packet = null, ready = true, out = [], done, scan }: { /** in the Lab, polished already since the last cycle: found by scan or search, never listed */ polished?: Batch[]; /** a label scanned on the Polish page */ scan?: string; waiting: PolishBatch[]; pieces: Pieces | null; preselect?: string | null; /** a packet to add with every piece, from its own page */ packet?: string | null; /** the batches are read from the server, not only from this phone */ ready?: boolean; /** what is at polish now: those pieces are not in the packet to issue */ out?: PolishJob[]; done: () => void }) {
   const DK = `polish-issue:${preselect ?? packet ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
@@ -106,7 +106,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
   // one set of label rules for every screen (lib/scanResolve): a piece, a packet, or the slip of the chocolate = its whole separated batch
   const addScanned = async (raw: string): Promise<ScanReply> => {
     const cells = waiting.flatMap(allPicks); const inBatch = new Set(cells.map((c) => c.piece_id)); const picks = [...cells, ...stock.filter(({ r }) => !inBatch.has(r[0])).map(({ type, r }) => stockPick(type, r))];
-    const row = new Map(stock.map(({ r }) => [r[0], r])); const barcode = new Map<string, string | null>(waiting.flatMap((b) => b.cells.map((c) => [`${b.id}:${c.cell_no}`, c.barcode ?? null] as const)));
+    const row = new Map(stock.map(({ r }) => [r[0], r])); const barcode = new Map<string, string | null>(waiting.flatMap((b) => (b.cells ?? []).map((c) => [`${b.id}:${c.cell_no}`, c.barcode ?? null] as const)));
     const found = await askScan(raw, { pieces: picks.map((p) => { const r = p.batch_id ? undefined : row.get(p.piece_id!); const bar = p.batch_id ? barcode.get(p.key) : r?.[2]; const b = p.batch_id ? waiting.find((x) => x.id === p.batch_id) : null;
       return { id: p.piece_id ?? p.key, no: p.no, type: p.type, barcode: bar, code: p.code ?? shortCode(p.type, bar), machine: b ? b.ident_machine : r?.[8], run: b ? b.ident_run : r?.[9] }; }),
       packets: scanPackets(packets, pcodes), batches: waiting.map(scanBatch) });
@@ -133,7 +133,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
   // entering weight of each job (0194): compulsory; filled in only when exactly known
   const jobCt = groups.map((g) => {
     const list = picked.filter((p) => (p.batch_id ?? '') === g); const b = waiting.find((x) => x.id === g);
-    const known = knownCt(list.map(ctOf), b && !b.rest && !b.laser && b.cells.length === list.length ? b.weight_now : null);
+    const known = knownCt(list.map(ctOf), b && !b.rest && !b.laser && (b.cells ?? []).length === list.length ? b.weight_now : null);
     const key = lotKey(list.map((p) => p.key)); const value = ctFor(typedCt[g], key, known);
     return { g, key, known, value, ct: ctValue(value), label: groups.length > 1 ? `Entering weight (ct) · ${g ? peText(peShown(list[0].batch_no ?? 'Batch', b ? batchHint(b) : undefined)) : 'stock pieces'}` : 'Entering weight (ct)' };
   });
@@ -157,7 +157,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
       const base = { job_id: uuid(), total_ct: jobCt.find((x) => x.g === g)!.ct, side: jobSide, issued_to: taker, notes: notes.trim() || null, count: list.length, summary: sidesText(list.map(eff)), view,
         override_reason: override.trim() || null, ...(before(g) ? { rework: { no: before(g)!.no, why: why.trim() } } : {}) };
       if (g) {
-        const b = waiting.find((x) => x.id === g)!; const all = !b.rest && !b.laser && b.cells.length === list.length;
+        const b = waiting.find((x) => x.id === g)!; const all = !b.rest && !b.laser && (b.cells ?? []).length === list.length;
         await act('polish.issue', { ...base, batch_id: g, layout_version: list[0].ver ?? 0, batch_no: list[0].batch_no, cells: all ? [] : list.map((p) => p.cell_no),
           piece_sides: Object.fromEntries(list.filter((p) => eff(p) !== jobSide).map((p) => [String(p.cell_no), eff(p)])) }, person.id, undefined, undefined, { draft: DK });
       } else {

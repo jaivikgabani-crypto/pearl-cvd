@@ -55,7 +55,7 @@ export function projectPolish(base: PolishBoard | null, items: OutboxItem[]): Po
       if (!p.wave) b.open = b.open.filter((j) => j.id !== p.job_id);   // one wave taken off (0203): the card stays
     } else if (it.kind === 'polish.receive' || it.kind === 'polish.send') {
       const k = b.open.findIndex((j) => j.id === p.job_id);
-      if (k >= 0) { const cells = Array.isArray(p.cells) && p.cells.length ? p.cells as number[] : null; const whole = b.open[k]; const some = !!cells && whole.pieces.some((x) => !cells.includes(x.cell_no));
+      if (k >= 0) { const cells = Array.isArray(p.cells) && (p.cells ?? []).length ? p.cells as number[] : null; const whole = b.open[k]; const some = !!cells && whole.pieces.some((x) => !cells.includes(x.cell_no));
         // only some pieces went back (0173): the rest stays on the job, the part is a lot of its own
         const j = some ? { ...whole, id: `${whole.id}:${p.send_id}`, job_no: null, part_of: whole.job_no, pieces: whole.pieces.filter((x) => cells!.includes(x.cell_no)), weight_in: null } : b.open.splice(k, 1)[0];
         if (some) b.open[k] = { ...whole, pieces: whole.pieces.filter((x) => !cells!.includes(x.cell_no)), weight_in: null };
@@ -125,12 +125,12 @@ export const piecesAtLaser = (l: Pick<Laser, 'pending'> | null): ReadonlySet<str
  *  counted. As it was when the laser board does not name them (never guessed) or every piece is there. The server checks each picked piece too (polish_issue: AT_LASER) */
 export function labPart(b: Batch, atLaser: ReadonlySet<string>): PolishBatch {
   if (!atLaser.size || b.last_cycle?.output !== 'pieces') return b;
-  const cells = b.cells.filter((c) => !c.piece_id || !atLaser.has(c.piece_id)); if (!cells.length || cells.length === b.cells.length) return b;
-  return { ...b, cells, laser: b.cells.length - cells.length, weight_now: shareOf(b.weight_now ?? b.last_cycle.output_weight, heights(b, b.cells), heights(b, cells)), route: b.route?.at === 'laser' ? { ...b.route, at: 'lab' } : b.route };
+  const cells = (b.cells ?? []).filter((c) => !c.piece_id || !atLaser.has(c.piece_id)); if (!cells.length || cells.length === (b.cells ?? []).length) return b;
+  return { ...b, cells, laser: (b.cells ?? []).length - cells.length, weight_now: shareOf(b.weight_now ?? b.last_cycle.output_weight, heights(b, b.cells), heights(b, cells)), route: b.route?.at === 'laser' ? { ...b.route, at: 'lab' } : b.route };
 }
-const heights = (b: Batch, cs: Batch['cells']) => cs.map((c) => ({ before: (b.now_heights ?? b.last_cycle?.final_heights ?? {})[String(c.cell_no)] ?? null }));
+const heights = (b: Batch, cs: Batch['cells']) => (cs ?? []).map((c) => ({ before: (b.now_heights ?? b.last_cycle?.final_heights ?? {})[String(c.cell_no)] ?? null }));
 /** "21 pcs ready · 9 still at laser" / "3 of 4 left"; null = the whole batch is here */
-export const partText = (b: PolishBatch): string | null => [b.rest ? `${b.cells.length} of ${b.rest.of} left` : b.laser ? `${b.cells.length} pcs ready` : null, b.laser && `${b.laser} still at laser`].filter(Boolean).join(' · ') || null;
+export const partText = (b: PolishBatch): string | null => [b.rest ? `${(b.cells ?? []).length} of ${b.rest.of} left` : b.laser ? `${(b.cells ?? []).length} pcs ready` : null, b.laser && `${b.laser} still at laser`].filter(Boolean).join(' · ') || null;
 /** the pieces of a batch that did not go to polish yet, when others did. null: none left, or not certain (a job of this round is not on this phone's list) */
 export function polishRest(b: PolishBatch, jobs: PolishJob[]): PolishBatch | null {
   if (!(b.cycles_done > 0) || b.last_cycle?.output !== 'pieces' || b.last_cycle.is_final || b.route?.at === 'laser') return null;
@@ -138,8 +138,8 @@ export function polishRest(b: PolishBatch, jobs: PolishJob[]): PolishBatch | nul
   if (!mine.length || (b.route?.steps ?? []).filter((s) => s.dept === 'polish').length > mine.length) return null;
   const seen = (status: string) => new Set(mine.filter((j) => (j.status === 'issued') === (status === 'issued')).flatMap((j) => j.pieces.map((p) => p.piece_id ?? `#${p.cell_no}`)));
   const out = seen('issued'), back = seen('received'); const on = (s: Set<string>, c: Batch['cells'][number]) => (!!c.piece_id && s.has(c.piece_id)) || s.has(`#${c.cell_no}`);
-  const left = b.cells.filter((c) => !on(out, c) && !on(back, c)); if (!left.length || (left.length === b.cells.length && !b.laser)) return null;
-  return { ...b, cells: left, weight_now: shareOf(b.weight_now ?? b.last_cycle.output_weight, heights(b, b.cells), heights(b, left)), rest: { of: b.cells.length + (b.laser ?? 0), polished: b.cells.filter((c) => on(back, c) && !on(out, c)) } };
+  const left = (b.cells ?? []).filter((c) => !on(out, c) && !on(back, c)); if (!left.length || (left.length === (b.cells ?? []).length && !b.laser)) return null;
+  return { ...b, cells: left, weight_now: shareOf(b.weight_now ?? b.last_cycle.output_weight, heights(b, b.cells), heights(b, left)), rest: { of: (b.cells ?? []).length + (b.laser ?? 0), polished: (b.cells ?? []).filter((c) => on(back, c) && !on(out, c)) } };
 }
 /** batches after their cycle, separated into pieces, in the lab, not polished since, and what is left of those that went in part → waiting for polish (at the laser in part: labPart first) */
 export const waitingForPolish = (batches: PolishBatch[], jobs: PolishJob[] = []): PolishBatch[] => batches.flatMap((b) => (canSendToPolish(b) ? [b] : polishRest(b, jobs) ?? []));
@@ -150,7 +150,7 @@ export const waitingForPolish = (batches: PolishBatch[], jobs: PolishJob[] = [])
 export function canSendToPolish(b: Batch) {
   const steps = b.route?.steps ?? [];
   return b.cycles_done > 0 && b.last_cycle?.output === 'pieces' && !b.last_cycle?.is_final && b.route?.at !== 'polish' && b.route?.at !== 'laser'
-    && !steps.some((s) => s.dept === 'polish') && b.cells.length > 0;
+    && !steps.some((s) => s.dept === 'polish') && (b.cells ?? []).length > 0;
 }
 
 /** back from the laser but still one chocolate (not separated): it must go to the laser for "Separate" before polish */

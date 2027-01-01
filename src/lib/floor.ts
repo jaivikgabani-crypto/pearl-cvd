@@ -84,7 +84,7 @@ export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[]; /** finished bl
 
 /** What a batch weighs before its first cycle: the total entered when it was made, else the sum of its pieces; null = not known (server: batch_weight_now, 0160). */
 export const loadedWeight = (b: Pick<Batch, 'weight_now' | 'total_weight' | 'cells'>): number | null =>
-  Number(b.weight_now) || Number(b.total_weight) || b.cells.reduce((s, c) => s + Number(c.start_weight ?? 0), 0) || null;
+  Number(b.weight_now) || Number(b.total_weight) || (b.cells ?? []).reduce((s, c) => s + Number(c.start_weight ?? 0), 0) || null;
 
 /** Apply queued (unsynced) actions on top of the server snapshot. Mirrors the server rules closely enough for display. */
 export function project(base: Floor, items: OutboxItem[]): Floor {
@@ -93,8 +93,8 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
   f.batches ??= [];   // snapshots saved by an older app have no batches list
   const byId = new Map(f.machines.map((m) => [m.id, m]));
   const newBatch = (p: Record<string, any>, at: string): Batch => ({ id: p.batch_id, batch_no: null, seed_size: p.seed_size, holder_size: p.holder_size, // eslint-disable-line @typescript-eslint/no-explicit-any
-    recipe: f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null, moly_stacking_text: p.moly_stacking_text ?? null, status: 'loaded', total_pieces: p.cells.length,
-    total_weight: p.total_weight ?? p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, layout: p.layout ?? null, layout_version: 0, cycles_done: 0, history_last: p.history_last ?? null, last_cycle: null, machine: null, loaded_at: at, held_by: null,
+    recipe: f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null, moly_stacking_text: p.moly_stacking_text ?? null, status: 'loaded', total_pieces: (p.cells ?? []).length,
+    total_weight: p.total_weight ?? (p.cells ?? []).reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells ?? [], layout: p.layout ?? null, layout_version: 0, cycles_done: 0, history_last: p.history_last ?? null, last_cycle: null, machine: null, loaded_at: at, held_by: null,
     ident_machine: p.ident_run ? f.machines.find((x) => x.id === (p.machine_id ?? p.ident_machine_id))?.code ?? null : null, ident_run: p.ident_run ? String(p.ident_run).trim().toUpperCase() : null });
   const usedMolies = new Set<string>();
   for (const it of items) {
@@ -132,32 +132,32 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         const pick = new Set<number>(p.cells ?? []);
         route.at = 'polish'; route.steps = [...route.steps, { dept: 'polish', what: p.summary ?? `${p.sides} side${p.sides > 1 ? 's' : ''}`, out_at: it.device_time, back_at: null }];
         route.polish_job = { id: p.job_id, sides: p.sides, issued_at: it.device_time, to: null,
-          cells: b.cells.filter((c) => !pick.size || pick.has(c.cell_no)).map((c) => ({ cell_no: c.cell_no, piece_no: c.piece_no, before: now[String(c.cell_no)] ?? null })) };
+          cells: (b.cells ?? []).filter((c) => !pick.size || pick.has(c.cell_no)).map((c) => ({ cell_no: c.cell_no, piece_no: c.piece_no, before: now[String(c.cell_no)] ?? null })) };
       } else if (it.kind === 'polish.cancel') {
         route.at = 'lab'; route.polish_job = null; route.steps = route.steps.filter((x) => !(x.dept === 'polish' && !x.back_at));   // cancelled: not a polish step
       } else {
         for (const r of p.rows ?? []) { if (r.hold) heldNow.add(r.cell_no); else now[String(r.cell_no)] = r.after; }
         // only some pieces went back (0173): the others are still at polish
-        const left = Array.isArray(p.cells) && p.cells.length ? (route.polish_job?.cells ?? []).filter((c) => !p.cells.includes(c.cell_no)) : [];
+        const left = Array.isArray(p.cells) && (p.cells ?? []).length ? (route.polish_job?.cells ?? []).filter((c) => !(p.cells ?? []).includes(c.cell_no)) : [];
         if (left.length) route.polish_job = { ...route.polish_job!, cells: left };
         else { route.at = 'lab'; route.polish_job = null; route.steps = route.steps.map((x) => (x.dept === 'polish' && !x.back_at ? { ...x, back_at: it.device_time } : x)); }
       }
-      b.cells = b.cells.filter((c) => !heldNow.has(c.cell_no)); b.total_pieces = b.cells.length;
+      b.cells = (b.cells ?? []).filter((c) => !heldNow.has(c.cell_no)); b.total_pieces = (b.cells ?? []).length;
       for (const n of heldNow) delete now[String(n)];
       b.now_heights = now; b.route = route; continue;
     }
     // 0206: pieces of a waiting batch taken into another one leave it
-    if (it.kind === 'batch.load' && Array.isArray(p.take)) for (const b of f.batches) { b.cells = b.cells.filter((c) => !p.take.includes(c.piece_id)); b.total_pieces = b.cells.length; }
+    if (it.kind === 'batch.load' && Array.isArray(p.take)) for (const b of f.batches) { b.cells = (b.cells ?? []).filter((c) => !p.take.includes(c.piece_id)); b.total_pieces = (b.cells ?? []).length; }
     // the next cycle of a waiting batch (0206): held pieces leave it, added ones join it, heights and weight are in
     if (it.kind === 'batch.next') {
       const b = f.batches.find((x) => x.id === p.batch_id); if (!b) continue;
       const out = new Set((p.hold ?? []).map((h: { piece_id: string }) => h.piece_id)); const h: Record<string, number> = p.heights ?? {};
-      const at = new Map(((p.cells ?? []) as { piece_id: string; row: number; col: number; x: number; y: number }[]).map((c) => [c.piece_id, c])); let no = Math.max(0, ...b.cells.map((c) => c.cell_no));
-      b.cells = [...b.cells.filter((c) => !out.has(c.piece_id)), ...((p.add ?? []) as { piece_type: 'seed' | 'block'; piece_id: string; piece_no: string }[]).filter((a) => !b.cells.some((c) => c.piece_id === a.piece_id))
+      const at = new Map(((p.cells ?? []) as { piece_id: string; row: number; col: number; x: number; y: number }[]).map((c) => [c.piece_id, c])); let no = Math.max(0, ...(b.cells ?? []).map((c) => c.cell_no));
+      b.cells = [...(b.cells ?? []).filter((c) => !out.has(c.piece_id)), ...((p.add ?? []) as { piece_type: 'seed' | 'block'; piece_id: string; piece_no: string }[]).filter((a) => !(b.cells ?? []).some((c) => c.piece_id === a.piece_id))
         .map((a) => ({ cell_no: ++no, row: 0, col: 0, piece_type: a.piece_type, piece_id: a.piece_id, piece_no: a.piece_no, start_weight: null, start_width: null, start_height: h[a.piece_id] ?? null }))]
         .map((c) => { const to = c.piece_id ? at.get(c.piece_id) : null; return to ? { ...c, row: to.row, col: to.col, x: to.x, y: to.y } : c; });
-      if (p.layout) b.layout = p.layout as Layout; if (!(Number(b.holder_size) > 0) && Number(p.holder_size) > 0) b.holder_size = Number(p.holder_size); b.total_pieces = b.cells.length;
-      b.now_heights = Object.fromEntries(b.cells.flatMap((c) => (c.piece_id && h[c.piece_id] != null ? [[String(c.cell_no), h[c.piece_id]]] : [])));
+      if (p.layout) b.layout = p.layout as Layout; if (!(Number(b.holder_size) > 0) && Number(p.holder_size) > 0) b.holder_size = Number(p.holder_size); b.total_pieces = (b.cells ?? []).length;
+      b.now_heights = Object.fromEntries((b.cells ?? []).flatMap((c) => (c.piece_id && h[c.piece_id] != null ? [[String(c.cell_no), h[c.piece_id]]] : [])));
       b.continued = { at: it.device_time, weight: p.total_weight, held: out.size }; b.weight_now = p.total_weight; continue;
     }
     if (it.kind === 'batch.load' && !p.machine_id) {   // made in the Batches area: waits for a machine
@@ -195,9 +195,9 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         const sh: Record<string, number | null> = {};
         if (m.batch) {   // hold / add pcs at a re-growth (owner 02-12-2026)
           const held = new Set((p.hold ?? []).map((h: { cell_no: number }) => h.cell_no));
-          const keep = m.batch.cells.filter((c) => !held.has(c.cell_no)); const adds = (p.add ?? []) as { row: number; col: number; x?: number; y?: number; piece_type: 'seed' | 'block'; piece_no: string; start: number | null; weight: number | null; width: number | null }[];
+          const keep = (m.batch.cells ?? []).filter((c) => !held.has(c.cell_no)); const adds = (p.add ?? []) as { row: number; col: number; x?: number; y?: number; piece_type: 'seed' | 'block'; piece_no: string; start: number | null; weight: number | null; width: number | null }[];
           if (adds.length) {   // an added piece takes its place in the order, as on the server (0153)
-            const old = { ...given }; for (const k of Object.keys(given)) delete given[k]; const next = Math.max(0, ...m.batch.cells.map((c) => c.cell_no));
+            const old = { ...given }; for (const k of Object.keys(given)) delete given[k]; const next = Math.max(0, ...(m.batch.cells ?? []).map((c) => c.cell_no));
             const all = numberCells([...keep.map((c) => ({ ...c, was: c.cell_no })), ...adds.map((a, i) => ({ cell_no: 0, was: next + i + 1, row: a.row, col: a.col, x: a.x, y: a.y, piece_type: a.piece_type, piece_no: a.piece_no, start_weight: a.weight, start_width: a.width, start_height: a.start }))]);
             const moved = Object.fromEntries(all.map((c) => [String(c.was), String(c.cell_no)]));
             for (const [k, v] of Object.entries(old)) if (moved[k]) given[moved[k]] = v;
@@ -206,8 +206,8 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
           } else m.batch.cells = keep;
           if (Array.isArray(p.cells) && p.layout) {   // re-packed at the start (0162): new places, same numbers
             const to = new Map((p.cells as { cell_id: string; row: number; col: number; x: number; y: number }[]).map((c) => [c.cell_id, c]));
-            m.batch.cells = m.batch.cells.map((c) => { const t = c.id ? to.get(c.id) : null; return t ? { ...c, row: t.row, col: t.col, x: t.x, y: t.y } : c; }); m.batch.layout = p.layout as Layout; }
-          for (const a of p.add ?? []) given[String(m.batch.cells.find((c) => c.row === a.row && c.col === a.col)!.cell_no)] = a.start;
+            m.batch.cells = (m.batch.cells ?? []).map((c) => { const t = c.id ? to.get(c.id) : null; return t ? { ...c, row: t.row, col: t.col, x: t.x, y: t.y } : c; }); m.batch.layout = p.layout as Layout; }
+          for (const a of p.add ?? []) given[String((m.batch.cells ?? []).find((c) => c.row === a.row && c.col === a.col)!.cell_no)] = a.start;
         }
         for (const c of m.batch?.cells ?? []) sh[String(c.cell_no)] = given[String(c.cell_no)] ?? faced ?? prevFinal?.[String(c.cell_no)] ?? c.start_height;
         const cycNo = nextCycleNo(m.batch); const first = lastCycleNo(m.batch) === 0;   // first here, also when it is cycle 4 of a linked run (0170)
@@ -252,7 +252,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       }
       // a report still on this phone (older app) shows on the holder at once, on the piece its number means here
       case 'defect.report': if (m.cycle && !m.cycle.defect_log?.some((r) => r.id === p.report_id)) {
-        const idOf = (n: number) => m.batch?.cells.find((c) => c.cell_no === n)?.id; const ids = (l: unknown) => (Array.isArray(l) ? l : []).map((n) => idOf(Number(n))).filter((x): x is string => !!x);
+        const idOf = (n: number) => (m.batch?.cells ?? []).find((c) => c.cell_no === n)?.id; const ids = (l: unknown) => (Array.isArray(l) ? l : []).map((n) => idOf(Number(n))).filter((x): x is string => !!x);
         const cells: Record<string, string[]> = Object.fromEntries(Object.entries(p.defect_cells ?? {}).map(([k, l]) => [k, ids(l)]));
         const named = new Set(Object.values(cells).flat()); const any = ids(p.cells).filter((x) => !named.has(x)); if (any.length) cells.any = any;
         m.cycle.defect_log = [...(m.cycle.defect_log ?? []), { id: String(p.report_id), at: it.device_time, by: null, defects: p.defects ?? {}, cells, note: p.note ?? null, waiting: it.status !== 'sent' }]; } break;
@@ -299,7 +299,7 @@ export function depositionArea(pieces: { length?: number | null; width?: number 
 export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pieces | null {
   if (!pieces) return null;
   const used = new Set<string>();
-  for (const it of items) if (it.kind === 'batch.load') for (const c of (it.payload as { cells: { piece_id: string }[] }).cells) used.add(c.piece_id);
+  for (const it of items) if (it.kind === 'batch.load') for (const c of ((it.payload as { cells: { piece_id: string }[] }).cells ?? [])) used.add(c.piece_id);
   for (const it of items) if (it.kind === 'batch.next') for (const c of (it.payload as { add?: { piece_id: string }[] }).add ?? []) used.add(c.piece_id);
   for (const it of items) if (it.kind === 'laser.issue') for (const c of (it.payload as { pieces?: { piece_id: string }[] }).pieces ?? []) used.add(c.piece_id);   // at the laser (seeds for repair)
   for (const it of items) if (it.kind === 'polish.issue') for (const c of (it.payload as { pieces?: { piece_id: string }[] }).pieces ?? []) used.add(c.piece_id);   // at polish
@@ -310,9 +310,10 @@ export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pie
 // not with every floor refresh (owner 09-12-2026: fast app, little load on the server)
 const PIECES_MS = 3 * 60_000; let piecesAt = 0;
 /** The server sends `cells: null` for a batch with no loose pieces (a grown chocolate, PEARL-CVD-F/H 21-12-2026: /batches crashed).
- *  Screens read b.cells everywhere, so make it [] once, here, for the fresh and the saved copy. */
+ *  Screens read b.cells everywhere, so make it [] once, here, for the fresh and the saved copy.
+ *  Same for an issued polish job with no piece rows (route.polish_job.cells null, PEARL-CVD-V 01-01-2027: /batches crashed). */
 export function normFloor(f: Floor): Floor {
-  for (const b of f.batches ?? []) b.cells ??= [];
+  for (const b of f.batches ?? []) { b.cells ??= []; if (b.route?.polish_job) b.route.polish_job.cells ??= []; }
   for (const m of f.machines ?? []) if (m.batch) m.batch.cells ??= [];
   return f;
 }
@@ -577,7 +578,7 @@ export const whyNotContinue = (b: Batch): string | null => b.held_by ? `It is on
   : !(b.cycles_done > 0) || !b.last_cycle ? 'No cycle of it is finished yet, so there is nothing to continue.'
   : b.final || b.last_cycle.is_final ? 'Its final cycle is done.'
   : (b.route?.at ?? 'lab') !== 'lab' ? `It is at the ${b.route?.at}: receive it back first.`
-  : !Array.isArray(b.cells) || !b.cells.length ? 'It has no pieces on record.' : null;
+  : !Array.isArray(b.cells) || !(b.cells ?? []).length ? 'It has no pieces on record.' : null;
 export const batchTitle = (b: Named | null | undefined, fallback = 'New batch', here?: string | null) => {
   const t = batchTag(b, here ?? b?.last_cycle?.machine);
   return t ? batchName(t.machine, t.run) : b?.batch_no ? batchName(null, b.batch_no) : fallback;
