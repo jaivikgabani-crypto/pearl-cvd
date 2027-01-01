@@ -17,7 +17,13 @@ export function openWith<T>(server: Reply<T>, local: Backup<T> | null): 'server'
 }
 export const clock = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const DEBOUNCE = 1500, KEEP_MS = 7 * 86_400_000;
-const lkey = (kind: string, ref: string) => `pearl-work:${kind}:${ref}`;
+// one copy per person (01-01-2027): on a shared phone the next person opening the same job used to wipe the last one's unsent work
+const lkey = (kind: string, ref: string, pid: string) => `pearl-work:${pid}:${kind}:${ref}`;
+/** a copy kept under the old shared key moves to its owner's key */
+export function adoptOld(kind: string, ref: string, pid: string) {
+  try { const old = `pearl-work:${kind}:${ref}`; const raw = localStorage.getItem(old); if (!raw || (JSON.parse(raw) as { pid?: string }).pid !== pid) return;
+    if (!localStorage.getItem(lkey(kind, ref, pid))) localStorage.setItem(lkey(kind, ref, pid), raw); localStorage.removeItem(old); } catch { /* storage blocked or broken: nothing to move */ }
+}
 const readLocal = <T,>(k: string, pid: string): Backup<T> | null => { try { const d = JSON.parse(localStorage.getItem(k) ?? 'null') as Backup<T> | null; return d && d.pid === pid && Date.now() - d.at < KEEP_MS ? d : null; } catch { return null; } };
 const writeLocal = (k: string, v: unknown) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked: the server copy still works */ } };
 
@@ -25,8 +31,8 @@ export interface ServerDraft<T> { v: T; set: (next: T | ((p: T) => T)) => void; 
   save: () => Promise<void>; useTheirs: () => void; keepMine: () => void; /** the work was sent: the server emptied the draft; `next` = what stays open */ sent: (next?: T | null) => void }
 
 export function useServerDraft<T extends Obj>(kind: 'laser' | 'polish', ref: string, initial: T): ServerDraft<T> {
-  const { person } = useSession(); const pid = person?.personId ?? ''; const k = lkey(kind, ref);
-  const [first] = useState(() => readLocal<T>(k, pid));
+  const { person } = useSession(); const pid = person?.personId ?? ''; const k = lkey(kind, ref, pid);
+  const [first] = useState(() => { adoptOld(kind, ref, pid); return readLocal<T>(k, pid); });
   const [v, setV] = useState<T>(() => (first ? { ...initial, ...first.v } : initial)); const [state, setState] = useState<DraftState>('loading');
   const [meta, setMeta] = useState<{ at: string | null; by: string | null }>({ at: null, by: null }); const [other, setOther] = useState<Reply<T> | null>(null);
   const cur = useRef(v); const base = useRef(first?.base ?? 0); const dirty = useRef(!!first); const busy = useRef<Promise<void> | null>(null); const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined); const off = useRef(false); const stop = useRef(false); const known = useRef(false);

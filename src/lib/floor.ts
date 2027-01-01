@@ -428,6 +428,9 @@ export function photoIdsOf(v: unknown, out: string[] = []): string[] {
  *  would always be refused again) or when the form says so (`attempt`). */
 const attempts = new Map<string, string>();
 export const attemptKey = (kind: string, payload: unknown, attempt?: string) => attempt ?? `${kind}|${entityKeys(payload).sort().join(',')}`;
+/** a box that reads as no number ("2..5") becomes NaN, which JSON would send as "nothing": the save is refused instead (01-01-2027) */
+export const badNumber = (v: unknown): boolean => (typeof v === 'number' ? !Number.isFinite(v) : !!v && typeof v === 'object' && Object.values(v).some(badNumber));
+export const BAD_NUMBER = 'One of the numbers cannot be read (for example two dots). Correct it and save again.';
 const fail = (text: string, reason: string): never => { announce({ level: 'fail', title: 'Not saved', sub: text }); throw new SaveRefused(text, reason); };
 const saving = (on: boolean) => window.dispatchEvent(new CustomEvent('pearl-saving', { detail: on }));
 
@@ -436,6 +439,7 @@ const saving = (on: boolean) => window.dispatchEvent(new CustomEvent('pearl-savi
  *  Refused / no answer → red card and SaveRefused is thrown, so the form stays as it is. */
 export async function act(kind: string, payload: Record<string, unknown>, personSessionId: string, at = new Date(),
                           then?: Pick<Ack, 'ask' | 'next'> | null, opts: { draft?: string | null; attempt?: string; /** the server's own answer to this save */ onResult?: (r: unknown) => void } = {}) {
+  if (badNumber(payload)) fail(BAD_NUMBER, 'BAD_NUMBER');
   if (!navigator.onLine) fail(NO_INTERNET, 'OFFLINE');
   // a sign-in that has ended (or ends within a minute) would be refused by the server: ask for the PIN first
   const ps = await kvGet<{ id: string; expiresAt: string }>('person_session');
@@ -476,6 +480,7 @@ export async function act(kind: string, payload: Record<string, unknown>, person
 /** Batch-sign (owner 19-12-2026): several items saved in ONE sync_push under one PIN. Each item keeps its own id across retries, and
  *  device times are 1 ms apart so the server keeps their order. Any refusal → red card + SaveRefused (the applied ones stay saved). */
 export async function actMany(list: { kind: string; payload: Record<string, unknown> }[], personSessionId: string, title = `${list.length} signed`) {
+  if (list.some((x) => badNumber(x.payload))) fail(BAD_NUMBER, 'BAD_NUMBER');
   if (!navigator.onLine) fail(NO_INTERNET, 'OFFLINE');
   const ps = await kvGet<{ id: string; expiresAt: string }>('person_session');
   if (!ps || Date.parse(ps.expiresAt) - Date.now() < 60_000) { window.dispatchEvent(new Event('pearl-pin-needed')); fail(SIGN_IN_ENDED, 'NO_VALID_PERSON_SESSION'); }
