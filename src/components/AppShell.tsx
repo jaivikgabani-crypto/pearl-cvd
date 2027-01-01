@@ -211,18 +211,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <span className="block truncate text-xs text-slate-500">{boot?.site.name ?? '…'}</span></span>
         </Link>
         <SyncBadge />
-        {person && can('stock.view') && <Link href="/scan" onClick={() => window.dispatchEvent(new Event(SCAN_AGAIN))} aria-label="Scan" className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center gap-1.5 rounded-full font-medium text-slate-900 sm:w-auto sm:pl-3 sm:pr-4"><Icon d={I.scan} className="h-5 w-5" /><span className="hidden text-sm sm:inline">Scan</span></Link>}
-        {person && can('stock.view') && <button type="button" onClick={() => setSearching(true)} aria-label="Search" title="Search" className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700"><Icon d={I.search} className="h-5 w-5" /></button>}
-        {/* light ↔ dark in one tap (owner 10-12-2026); More → Appearance also has System */}
-        <button onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Light mode' : 'Dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-          className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700"><Icon d={dark ? I.sun : I.moon} className="h-5 w-5" /></button>
-        {person && <button onClick={() => setAskOut(true)} aria-label={`${person.name} · Sign out`} title={`${person.name} · tap to sign out`} className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-slate-800">
+        {/* one button in the header (01-01-2027): search, scan, look and sign out are in its menu; without a person only light / dark is left */}
+        {!person && <button onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Light mode' : 'Dark mode'} className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700"><Icon d={dark ? I.sun : I.moon} className="h-5 w-5" /></button>}
+        {person && <button onClick={() => setAskOut(true)} aria-label={`${person.name} · Sign out, search and scan`} title={`${person.name} · search, scan, sign out`} className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-slate-800">
           {person.name.replace(/[()]/g, '').split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</button>}
       </header>
       {person && searching && <SearchSheet close={() => setSearching(false)} />}
       {/* owner 14-12-2026: on a shared phone one person signs out, then "Who are you?" lets the next pick their name and enter their PIN */}
       {person && askOut && <SignOutSheet name={person.name} where={[boot?.device.label, boot?.site.name].filter(Boolean).join(' · ')} shared={boot?.device.mode === 'shared'}
         onOut={() => { setAskOut(false); void signOutPerson(); }} onClose={() => setAskOut(false)}
+        tools={<>
+          {can('stock.view') && <Button kind="secondary" full onClick={() => { setAskOut(false); setSearching(true); }}><Icon d={I.search} className="h-5 w-5" />Search</Button>}
+          {can('stock.view') && <Button kind="secondary" full href="/scan" onClick={() => { setAskOut(false); window.dispatchEvent(new Event(SCAN_AGAIN)); }}><Icon d={I.scan} className="h-5 w-5" />Scan</Button>}
+          <Button kind="secondary" full onClick={() => setTheme(dark ? 'light' : 'dark')}><Icon d={dark ? I.sun : I.moon} className="h-5 w-5" />{dark ? 'Light mode' : 'Dark mode'}</Button>
+        </>}
         logOut={canLogOut(person, boot) ? () => { setAskOut(false); void signOutDevice(); } : undefined} />}
       {bootError && <p className="m-4 rounded-xl bg-red-50 p-4 text-red-800" role="alert">{bootError}</p>}
       {bootError === DEVICE_OFF ? (
@@ -241,7 +243,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <CropHost />
           <RefractFilter />
           {/* phone: floating liquid-glass bar (owner 05-12-2026) — the places in one pill, More as its own round button */}
-          <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+0.625rem)] max-[380px]:gap-1.5 lg:hidden print:hidden">
+          <nav aria-label="Main" data-dock-hidden={barHidden || undefined} className={`${barHidden ? 'translate-y-[calc(100%+1.5rem)] focus-within:translate-y-0' : ''} transition-transform duration-300 ease-out motion-reduce:transition-none pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+0.625rem)] max-[380px]:gap-1.5 lg:hidden print:hidden`}>
             {/* soft fade behind the floating bar: the list scrolling under it does not show through the gaps (owner 09-12-2026, Stock list) */}
             <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[calc(100%+1.25rem)] bg-gradient-to-t from-[var(--app-bg)] from-60% to-transparent" />
             <div ref={pill} className="lg lg-refract pointer-events-auto relative flex min-w-0 flex-1 items-stretch rounded-full p-1">
@@ -288,7 +290,7 @@ function StartLoading() {
 }
 
 /** "Signed in as …" with a big Sign out (owner 14-12-2026); on a shared phone the next person then picks their name and enters their PIN */
-export function SignOutSheet({ name, where, shared, onOut, onClose, logOut }: { name: string; where: string; shared: boolean; onOut: () => void; onClose: () => void; logOut?: () => void }) {
+export function SignOutSheet({ name, where, shared, onOut, onClose, logOut, tools }: { /** the header's search, scan and look */ tools?: ReactNode; name: string; where: string; shared: boolean; onOut: () => void; onClose: () => void; logOut?: () => void }) {
   const unsent = useUnsent(!!logOut);
   return (
     <Sheet label="Sign out" title={name} sub={`Signed in${where ? ` · ${where}` : ''}`} width="max-w-sm" z="z-[70]" close={onClose} action={null}
@@ -297,6 +299,7 @@ export function SignOutSheet({ name, where, shared, onOut, onClose, logOut }: { 
         {logOut && <LogOutButton unsent={unsent} logOut={logOut} />}
         <Button kind="ghost" full onClick={onClose}>Cancel</Button>
       </>}>
+      {tools && <div className="grid gap-2">{tools}</div>}
       <p className="text-sm text-slate-700">{shared ? 'After you sign out, the next person taps their name and enters their PIN.' : 'You will enter your PIN again to come back in.'} Work you saved stays and still sends.</p>
     </Sheet>);
 }

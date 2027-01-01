@@ -28,7 +28,17 @@ type Held = { cell_id: string; piece_no: string; batch_no: string | null; height
 const PER = 8;
 
 export default function SearchSheet({ close }: { close: () => void }) {
-  const { can, online } = useSession(); const [q, setQ] = useState('');
+  const [q, setQ] = useState('');
+  return (
+    <Sheet label="Search" title="Search" close={close} tall>
+      <Find value={q} onChange={setQ} label="Search everything" />
+      <div className="mt-2 min-h-0 flex-1 space-y-3 overflow-y-auto"><SearchResults q={q} close={close} /></div>
+    </Sheet>);
+}
+
+/** what this phone has that matches: the header's search, and under the Stock screen's own box (01-01-2027). `skip`: a group the screen lists itself */
+export function SearchResults({ q, close, skip }: { q: string; close?: () => void; skip?: string | null }) {
+  const { can, online } = useSession();
   const { floor, pieces } = useFloor(); const { laser } = useLaser(); const { board } = usePolish();
   const boxes = useReload<Box[]>(online && can('stock.view') ? 'boxes' : null, () => supabase().rpc('box_board')).data ?? [];
   // held pieces: the hold box for an Admin / the Owner, what waits to be handed over for the floor
@@ -53,16 +63,14 @@ export default function SearchSheet({ close }: { close: () => void }) {
     ...held.map((p) => ({ key: `h${p.cell_id}`, group: 'Hold', href: admin ? '/hold' : '/hold/custody', of: [{ no: p.piece_no, batch_no: p.batch_no }], tag: p.piece_no,
       texts: [p.piece_no, code(p.piece_no), p.batch_no, ranName(p.ran), p.ran && batchText(p.ran.machine, p.ran.run)], pcs: 1, ct: p.weight, h: [p.height], where: 'On hold' })),
   ];
-  const found = findIn(q, all, (e) => e); const groups = [...new Set(found.map((e) => e.group))];
+  const found = findIn(q, all, (e) => e).filter((e) => e.group !== skip); const groups = [...new Set(found.map((e) => e.group))];
   const ran = useRans(groups.flatMap((g) => found.filter((e) => e.group === g).slice(0, PER).flatMap((e) => e.of?.map((p) => p.no) ?? [])));
   // never a bare PKT / B / S number: the run and cycle first (a piece: its Pearl Exim code), bought stock that never grew is "Loose stock"
   const titleOf = (e: Entry) => { if (!e.of) return e.title; const one = e.group === 'Packets' ? null : peShown(e.of[0].no, e.of[0]);
     return one?.serial ? one.code : (e.group === 'Packets' ? runOfRans(e.of.map(ran)) : ranName(ran(e.of[0]))) ?? (e.group === 'Chocolates' ? 'Chocolate' : 'Loose stock'); };
   const no = q.trim().toUpperCase();
   return (
-    <Sheet label="Search" title="Search" close={close} tall>
-      <Find value={q} onChange={setQ} label="Search everything" />
-      <div className="mt-2 min-h-0 flex-1 space-y-3 overflow-y-auto">
+    <>
         {groups.map((g) => { const list = found.filter((e) => e.group === g); return (
           <section key={g} aria-label={g}>
             <h3 className="px-1 text-xs font-semibold text-slate-600">{g} · {list.length}</h3>
@@ -75,7 +83,6 @@ export default function SearchSheet({ close }: { close: () => void }) {
           </section>); })}
         {/* a piece this phone does not list (held, final, used): its own page knows it */}
         {/^([BS]\d{2,}|(CH|PKT|P)[-_]?\d+.*)$/.test(no) && <Link href={`/piece?q=${encodeURIComponent(no)}`} onClick={close} className="press flex min-h-12 items-center rounded-xl px-3 font-semibold ring-1 ring-inset ring-slate-300">Open {no} ›</Link>}
-        {q.trim() && !found.length && <p className="px-1 text-sm text-slate-600">Nothing on this phone matches.</p>}
-      </div>
-    </Sheet>);
+        {q.trim() && !found.length && skip === undefined && <p className="px-1 text-sm text-slate-600">Nothing on this phone matches.</p>}
+    </>);
 }

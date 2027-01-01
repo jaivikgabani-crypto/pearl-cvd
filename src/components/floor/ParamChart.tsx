@@ -5,7 +5,7 @@
 // 0200 (owner 29-12-2026): on a connected machine the line is the machine's own log (hours older than 48 h with a light min-max
 // band, the minutes after), and what a person wrote by hand is a dot on top. Without a log it is the hand readings as before.
 import Sheet from '@/components/ui/Sheet';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { fmtN, num, type Reading } from '@/lib/runInsight';
 import { type PlcPoint } from '@/lib/plcSeries';
@@ -28,7 +28,6 @@ function ticks(lo: number, hi: number, n = 5): number[] {
 
 export default function ParamChart({ p, readings, startAt, byOf, plc = [], onClose }: { p: ChartParam; readings: Reading[]; startAt: string | null; byOf: (r: Reading) => string | null; /** the machine's own log for this parameter */ plc?: PlcPoint[]; onClose: () => void }) {
   const [sel, setSel] = useState<number | null>(null); const [cursor, setCursor] = useState<number | null>(null);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   const pts = useMemo<Pt[]>(() => {
     const t0 = startAt ? Date.parse(startAt) : readings[0] ? Date.parse(readings[0].taken_at) : plc[0] ? Date.parse(plc[0].at) : 0;
     return readings.flatMap((r) => { const v = num(r[p.key]); if (v === null) return [];

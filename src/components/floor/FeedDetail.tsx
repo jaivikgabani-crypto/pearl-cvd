@@ -25,7 +25,7 @@ const meta = (k: string) => PLC_PARAMS.find((p) => p.key === k) ?? { key: k, lab
 
 /** the charts of a sheet: title, unit and the lines of each (one with nothing to draw is left out) */
 export const chartsFor = (raw: boolean): { t: string; unit: string; keys: string[] }[] => [
-  { t: 'Temp', unit: '°C', keys: ['temperature_c'] }, { t: 'Power', unit: 'W', keys: ['fp_w'] }, { t: 'Pressure', unit: 'Torr', keys: ['pres_chamber_torr'] },
+  { t: 'Temp', unit: '°C', keys: ['temperature_c'] }, { t: 'Power', unit: 'W', keys: ['fp_w'] }, { t: 'Pressure', unit: 'Torr', keys: ['pres_chamber_torr'] }, { t: 'Plenum pressure', unit: 'Torr', keys: ['pres_plenum_torr'] },
   { t: 'Reflected power', unit: 'W', keys: ['rp_w'] }, { t: 'Water flow', unit: '', keys: WATER }, { t: 'CDA air', unit: 'bar', keys: ['cda_bar'] },
   { t: 'Gas drift from set point', unit: '%', keys: DRIFT },
   ...(raw ? RAW.map((g) => ({ t: meta(g).label, unit: 'sccm', keys: [g] })) : [])];
@@ -121,7 +121,7 @@ export default function FeedDetail<P>({ e, title, machineId, who, connected, lab
 function Table({ rows, ends = ['Before', 'After'] }: { rows: Row[]; ends?: [string, string] }) {
   return <table className="surface w-full text-sm"><thead><tr className="text-left text-xs text-slate-600"><th className="px-3 py-1.5 font-medium">Parameter</th><th className="px-1 py-1.5 text-right font-medium">{ends[0]}</th><th className="px-1 py-1.5 text-right font-medium">{ends[1]}</th><th className="px-3 py-1.5 text-right font-medium">Change</th></tr></thead>
     <tbody>{rows.map((r) => { const d = r.before !== null && r.after !== null ? Math.round((r.after - r.before) * 10) / 10 : null;
-      return <tr key={r.key} className="border-t border-slate-500/10"><th scope="row" className="px-3 py-1.5 text-left font-normal text-slate-800">{r.label}{r.unit && <span className="text-xs text-slate-600"> {r.unit}</span>}</th>
+      return <tr key={r.key} data-changed={d ? '' : undefined} className={`border-t border-slate-500/10 ${d ? 'bg-amber-400/15' : ''}`}><th scope="row" className="px-3 py-1.5 text-left font-normal text-slate-800">{r.label}{r.unit && <span className="text-xs text-slate-600"> {r.unit}</span>}</th>
         <td className="px-1 py-1.5 text-right tabular-nums">{num(r.before)}</td><td className="px-1 py-1.5 text-right font-semibold tabular-nums">{num(r.after)}</td>
         <td className="px-3 py-1.5 text-right text-xs tabular-nums text-slate-700">{d === null ? '' : d === 0 ? '±0' : `${d > 0 ? '▲' : '▼'} ${fmtN(Math.abs(d))}`}</td></tr>; })}</tbody></table>;
 }

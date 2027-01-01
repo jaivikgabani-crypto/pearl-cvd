@@ -111,14 +111,23 @@ const lockedCheck = async (within: Locator) => { const g = within.getByRole('gro
 const tileCheck = async (within: Locator, ...shown: string[]) => { const g = within.getByRole('group', { name: 'Recipe check' });
   for (const x of shown) await expect(g.getByText(x, { exact: true })).toBeVisible(); await expect(g.locator(':scope > span')).toHaveCount(shown.length); };
 /** the Admin's Today with PE12 · JUN 02 · C5 (P1014) added: held pieces marked REJECT that are still recorded in Hold for Laser */
+/** Today's three tabs (01-01-2027): the one the screen under test lives on */
+const todayTab = (p: Page, name: string) => p.getByRole('tab', { name: new RegExp(`^${name}( \\(\\d+\\))?$`) }).click();
 async function labStock(page: Page) {
   const json = (body: unknown) => ({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(body) });
   const lot = { key: 'held:p1014', kind: 'held', id: 'b1014', no: 'P1014', batch_id: 'b1014', batch_no: 'P1014', cycle_id: null, machine: 'PE12', run: 'JUN02', pcs: 2, ct: 3.1, hold: 'REJECT', at: new Date().toISOString(), box_id: 'BOX-1', packet_id: null, packet_no: null, to_box: 'BOX-1', cells: ['p14a', 'p14b'], blocks: ['p14x', 'p14y'], seeds: null };
   await page.route('**/rpc/box_waiting', (r) => r.fulfill(json({ ...WAITING, lots: [lot, ...WAITING.lots] })));
   await page.route('**/rpc/piece_codes', (r) => r.fulfill(json({ ...PACKED, P1014: { kind: 'batch', no: 'P1014', serial: 'P1014', machine: 'PE12', run: 'JUN02', cycle: 5 } })));
-  await page.reload(); await expect(page.getByRole('region', { name: 'Lab stock today' }).locator('[data-lot]')).toHaveCount(7);
+  await page.reload(); await todayTab(page, 'Box'); await expect(page.getByRole('region', { name: 'Lab stock today' }).locator('[data-lot]')).toHaveCount(7);
 }
 const SCREENS: { name: string; role: MockRole; path: string; /** a picture of the screen where it stands, not of the whole page */ here?: boolean; /** the Owner's Authenticator when the screen opens (default: unlocked) */ lock?: Partial<typeof LOCK>; /** tagged @dark-mode */ dm?: boolean; act?: (page: Page) => Promise<void> }[] = [
+  // Today in three tabs, the header's one menu, the dock and the one stock search (01-01-2027)
+  ...([['admin', ['Approve', 'Box', 'Plant']], ['supervisor', ['Approvals', 'Machines', 'Shift']], ['laser', ['Receive', 'Active', 'Summary']], ['polish', ['Receive', 'Active', 'Summary']], ['owner', ['Alerts', 'Actions', 'Plant']]] as const)
+    .map(([role, tabs]) => ({ name: `today-tabs-${role}`, role, path: '/', act: async (p: Page) => { for (const t of tabs) await expect(p.getByRole('tab', { name: new RegExp(`^${t}( \\(\\d+\\))?$`) })).toBeVisible();
+      await expect(p.getByRole('banner').getByRole('button')).toHaveCount(1); await todayTab(p, tabs[1]); } })),
+  { name: 'header-menu', role: 'supervisor', path: '/', here: true, act: async (p) => { await p.getByRole('button', { name: /Sign out, search and scan$/ }).click(); const d = p.getByRole('dialog', { name: 'Sign out' });
+    for (const x of ['Search', 'Sign out']) await expect(d.getByRole('button', { name: x, exact: true })).toBeVisible(); await expect(d.getByRole('link', { name: 'Scan', exact: true })).toBeVisible(); } },
+  { name: 'stock-search-all', role: 'supervisor', path: '/stock', act: async (p) => { await p.getByRole('textbox').or(p.getByRole('searchbox')).first().fill('30'); await expect(p.getByRole('region', { name: 'Also in stock' }).getByRole('heading').first()).toBeVisible(); } },
   // gas refill (0182): a row added by mistake is removed; C/Amount starts at the usual one and can be changed; the totals follow
   { name: 'cylinder-send', role: 'admin', path: '/cylinders?send', act: async (p) => { await p.getByLabel('Cylinder 1').selectOption('ct-ch4'); await expect(p.getByLabel('C/Amount 1')).toHaveValue('15000'); await p.getByLabel('Quantity 1').fill('2');
     await p.getByRole('button', { name: '+ Another cylinder type' }).click(); await p.getByLabel('Cylinder 2').selectOption('ct-o2'); await expect(p.getByLabel('C/Amount 2')).toHaveValue('');
@@ -187,7 +196,7 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     // health is open already (a cooling alarm is firing)
     await expect(c.getByText('Chamber water')).toBeVisible(); await expect(c.getByRole('listitem', { name: 'V1 open' })).toBeVisible(); await expect(c.getByRole('listitem', { name: 'V2 closed' })).toBeVisible(); } },
   { name: 'telemetry-history', role: 'admin', path: '/machine?code=PE01', act: async (p) => { await p.getByRole('button', { name: /Alarm history/ }).click(); await text(p, /Top recurring \(7d\): MW Head Water Temp High ×4/); await text(p, /machine idle/); } },
-  { name: 'telemetry-desk', role: 'admin', path: '/', act: async (p) => { await text(p, 'Cooling · MW Head Water Temp High'); await text(p, 'Active 18 min · 4x in 45 min'); await p.getByRole('button', { name: /Acknowledge PE01/ }).click(); } },
+  { name: 'telemetry-desk', role: 'admin', path: '/', act: async (p) => { await todayTab(p, 'Plant'); await text(p, 'Cooling · MW Head Water Temp High'); await text(p, 'Active 18 min · 4x in 45 min'); await p.getByRole('button', { name: /Acknowledge PE01/ }).click(); } },
   { name: 'telemetry-owner', role: 'owner', path: '/machine?code=PE01', act: async (p) => { const g = p.getByLabel('Gases and recipe'); for (const x of ['CH4', 'N2', 'CO2', 'Ar']) await expect(g.getByText(x, { exact: true })).toBeVisible(); await expect(g.getByText('set 24')).toBeVisible(); await recipeCheck(p.getByRole('region', { name: 'Live telemetry' })); } },
   // the recipe the reactor PC matched and each gas's % (0198): every role, on the machine and on the board
   { name: 'recipe-operator', role: 'operator', path: '/machine?code=PE01', act: async (p) => { await recipeCheck(p.getByRole('region', { name: 'Live telemetry' })); await expect(p.getByLabel('Gases and recipe')).toHaveCount(0); } },
@@ -462,7 +471,7 @@ test.describe('result form without a known C1 seed height', () => {
 test.describe('search', () => {
   for (const theme of ['light', 'dark'] as const) test(`header search finds a packet by its number and opens it, ${theme}`, async ({ page: p, baseURL }) => {
     await p.setViewportSize(SIZES.phone.viewport); await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/');
-    await p.getByRole('button', { name: 'Search', exact: true }).click(); const d = p.getByRole('dialog', { name: 'Search' }); await d.getByRole('searchbox', { name: 'Search everything' }).fill('30');
+    await p.getByRole('button', { name: /Sign out, search and scan$/ }).click(); await p.getByRole('button', { name: 'Search', exact: true }).click(); const d = p.getByRole('dialog', { name: 'Search' }); await d.getByRole('searchbox', { name: 'Search everything' }).fill('30');
     const hit = d.getByRole('region', { name: 'Packets' }).getByRole('link').first(); await expect(hit).toContainText('PKT-30');
     await expect(hit.locator('span.font-semibold'), 'the run leads, never the bare PKT').not.toHaveText(/^PKT-\d+$/);
     await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
@@ -742,7 +751,7 @@ test.describe('failed leak test', () => {
   test('the Admin desk lists it', async ({ page: p, baseURL }) => {
     await open(p, 'admin', '/', baseURL!);
     await p.route('**/rpc/leak_failures', (r) => r.fulfill(json([{ id: 'lf1', phase: 'post', result: 'fail', start_torr: 0.01, end_torr: 0.043, total_s: 1800, laps: [], at: new Date().toISOString(), machine: 'PE07', by: 'Test Operator' }])));
-    await p.reload(); await text(p, 'PE07 Leak rate failed · Post-leak'); await text(p, /1\.10 mTorr\/min · over limit .* Test Operator/); await shot(p, 'leak-admin');
+    await p.reload(); await todayTab(p, 'Plant'); await text(p, 'PE07 Leak rate failed · Post-leak'); await text(p, /1\.10 mTorr\/min · over limit .* Test Operator/); await shot(p, 'leak-admin');
   });
 });
 
@@ -1005,7 +1014,7 @@ test.describe('barcode gun', () => {
   const gun = async (p: Page, code: string) => { await p.keyboard.type(code, { delay: 5 }); };
   test('scan page: at once, after a click elsewhere, and by the Scan button', async ({ page: p, baseURL }) => {
     await mockServer(p, baseURL!); await openAs(p, 'supervisor', 'light', '/scan'); const f = p.getByLabel('Code', { exact: true }); await expect(f).toBeFocused();
-    await p.evaluate(() => (document.activeElement as HTMLElement).blur()); await gun(p, 'PKT-43'); await expect(f).toHaveValue('PKT-43'); await p.evaluate(() => (document.activeElement as HTMLElement).blur()); await p.getByRole('link', { name: 'Scan', exact: true }).first().click(); await expect(f).toBeFocused(); await none(p, /No camera here/);
+    await p.evaluate(() => (document.activeElement as HTMLElement).blur()); await gun(p, 'PKT-43'); await expect(f).toHaveValue('PKT-43'); await p.evaluate(() => (document.activeElement as HTMLElement).blur()); await p.getByRole('button', { name: /Sign out, search and scan$/ }).click(); await p.getByRole('dialog', { name: 'Sign out' }).getByRole('link', { name: 'Scan', exact: true }).click(); await expect(f).toBeFocused(); await none(p, /No camera here/);
   });
   test('make a batch: a laser box is not offered, the Rejection Box only as a confirmed trial run (0190)', async ({ page: p, baseURL }) => {
     await mockServer(p, baseURL!); await p.route('**/rest/v1/rpc/floor_pieces', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(picksWith(['PKT-2', 'PKT-21'])) }));
@@ -1135,4 +1144,16 @@ for (const theme of ['light', 'dark'] as const) test(`the owner gets no admin fo
   await expect(p.getByRole('note', { name: 'Only to look at' })).toBeVisible(); await expect(p.getByRole('button', { name: '+ Add reason' })).toHaveCount(0);
   await p.goto('/admin?tab=utilities'); await expect(p.getByRole('note', { name: 'Only to look at' })).toBeVisible(); await expect(p.getByRole('button', { name: '+ New reading form' })).toHaveCount(0);
   await p.goto('/laser?tab=transfer'); await expect(p.getByRole('heading', { name: 'Department transfer' })).toHaveCount(0);
+});
+
+// 01-01-2027: the dock leaves while scrolling down and comes back; Escape closes a sheet and gives the focus back
+test('phone: the dock hides on scroll, and Escape closes the header menu', async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext(SIZES.phone); const p = await ctx.newPage();
+  await mockServer(p, baseURL!); await openAs(p, 'supervisor', 'light', '/stock');
+  const dock = p.getByRole('navigation', { name: 'Main' }).first(); await expect(dock).toBeInViewport();
+  await p.evaluate(() => { document.body.style.minHeight = '300vh'; }); await p.mouse.wheel(0, 900); await expect(dock).toHaveAttribute('data-dock-hidden', 'true'); await expect(dock).not.toBeInViewport();
+  await p.mouse.wheel(0, -300); await expect(dock).toBeInViewport();
+  const menu = p.getByRole('button', { name: /Sign out, search and scan$/ }); await menu.click(); const d = p.getByRole('dialog', { name: 'Sign out' }); await expect(d).toBeFocused();
+  await p.keyboard.press('Escape'); await expect(d).toHaveCount(0); await expect(menu).toBeFocused();
+  await ctx.close();
 });

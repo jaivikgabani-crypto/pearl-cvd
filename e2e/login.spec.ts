@@ -14,6 +14,6 @@ test('login: person picker + 4-digit PIN (wrong PIN refused, right PIN lets in) 
   await typePin(page);
   await expect(page.getByRole('textbox', { name: 'PIN', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Sign out/ }).first()).toBeVisible();
-  await expect(page.getByLabel('Sync status')).toBeVisible();
+  await expect(page.getByLabel('Sync status')).toBeAttached();   // empty while all is well
   await expectAccessible(page);
 });
