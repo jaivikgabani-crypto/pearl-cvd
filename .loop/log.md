@@ -188,3 +188,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-30 PR: Lab Stock Today (Admin only) + one status per lot (REJECT vs Hold for Laser badge); no migration.
 2026-12-31 PR #186: held pieces in no packet (OK and REJECT) need packet + label before a Vault box, also when recorded in one; no migration.
 2026-12-31 PR: Make a batch is one polished-first flow (majority wins = next cycle); closed batches no longer keep polished pieces in_batch; migration 0205 (not applied).
+- 2027-01-02 nightly-fix: 3 seen (PEARL-CVD-4, -V, -W), 0 code changes: V/W fixed by bb46be2 (live, no events since); -4 has one event since 25-12, on a "Refreshing…" button no longer in the app; no PR, e2e not run
