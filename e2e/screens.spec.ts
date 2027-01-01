@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test, type Locator } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
-import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, LASER, POLISH, PACKED, WAITING } from './mock/data';
+import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, LASER, POLISH, PACKED, WAITING, YY } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
 test.describe.configure({ mode: 'parallel' });
@@ -67,7 +67,7 @@ async function pieceLabels(p: Page) {
 /** all labels of a box: a chocolate, and a packet of blocks */
 async function boxRoll(p: Page) {
   const row = (sr: number, o: object) => ({ id: `mr${sr}`, sr, machine: 'PE24', lot: 'DEC01', pcs: 30, ct: 242.25, avg_h: 3.2, sd_date: null, size_group: '10x10', tag: null, source: 'app', chocolate_id: null, chocolate_no: null, barcode: null, packet_id: null, packet_no: null, in_box: true, status: 'available', blocks: [], ...o });
-  const ran = { machine: 'PE24', run: 'DEC01-26' };
+  const ran = { machine: 'PE24', run: `DEC01-${YY}` };
   await rpc(p, 'piece_codes', { CH_1062: { kind: 'chocolate', no: 'CH_1062', serial: 'CH_1062', ...ran, cycle: 2 }, B22401: { kind: 'block', no: 'B22401', serial: 'B22401', ...ran, cell: 1, batch_no: 'P1062' }, P1062: { kind: 'batch', no: 'P1062', serial: 'P1062', ...ran, cycle: 2 } });
   await rpc(p, 'box_manifest_list', [row(1, { kind: 'chocolate', code: 'CH · PE24-DEC01', chocolate_id: 'ch62', chocolate_no: 'CH_1062' }), row(2, { kind: 'packet', code: 'PK · PE24-DEC01 · C2', tag: 'SEED REMOVE', packet_id: 'PKT-2', packet_no: 'PKT-2', pcs: 6, ct: 8.4, blocks: [{ seq: 1, code: 'B3462', block_no: 'B22401' }] })]);
   await p.reload(); await roll(p, 'box-labels', 2);
