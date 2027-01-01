@@ -1006,6 +1006,14 @@ test.describe('barcode gun', () => {
   });
 });
 
+test('daily sheet: a shut-down run is counted as shut down, not as running', async ({ page: p, baseURL }) => {
+  await mockServer(p, baseURL!); await openAs(p, 'admin', 'light', '/machines/print');
+  const shut = FLOOR.machines.filter((x) => x.state === 'operational' && x.cycle?.shutdown_at).length;
+  const running = FLOOR.machines.filter((x) => x.state === 'operational' && x.cycle && !x.cycle.shutdown_at).length;
+  expect(shut).toBeGreaterThan(0);
+  await text(p, new RegExp(`Running ${running} · Shut down ${shut} · Startup/Prep`));
+});
+
 for (const [size, use] of Object.entries(SIZES)) test.describe(size, () => {
   test.use({ ...use, deviceScaleFactor: Number(process.env.E2E_SCALE ?? 1) });
   for (const theme of ['light', 'dark'] as const) for (const s of SCREENS) test(`${s.name} ${theme}${s.dm ? ' @dark-mode' : ''}`, async ({ page, baseURL }) => {
