@@ -91,6 +91,26 @@ begin
   r := pg_temp.send(s_sup, 'batch.load', w);
   r2 := pg_temp.send(s_sup, 'batch.load', w || '{"trial":true}');
   if r->>'error' like 'TRIAL_REJECT%' and r2->>'status' = 'applied' then passed := passed + 1; else failed := failed || ('T3 ' || r::text || r2::text); end if;
+  declare cells jsonb; c2b uuid := (c2->>'batch')::uuid; held batch_cells;
+  begin
+  -- T12 nor put back on the row it had there before: it went to a trial run in between
+    select * into held from batch_cells where batch_id = c2b and cell_no = 1;
+    set local session_replication_role = replica;   -- the past, written as it was: held days ago, then loaded in a trial run
+    update batch_cells set held_at_cycle = 2, released_at = now() - interval '1 day', released_to = 'stock', created_at = now() - interval '200 hours' where id = held.id;
+    set local session_replication_role = origin;
+    insert into batch_cells(batch_id, cell_no, row, col, piece_type, block_id, start_height) values ((c1->>'batch')::uuid, 9, 6, 6, 'block', held.block_id, 3);
+    update blocks set status = 'available' where id = held.block_id;
+    r := pg_temp.send(s_sup, 'batch.pieces', jsonb_build_object('batch_id', c2b, 'op', 'add', 'piece_type', 'block', 'piece_id', held.block_id, 'row', 7, 'col', 1, 'x', -30, 'y', 30,
+      'layout_version', (select layout_version from batches where id = c2b)));
+    if r->>'error' like 'TRIAL_REJECT (' || (select block_no from blocks where id = held.block_id) || ' %' and (select held_at_cycle from batch_cells where id = held.id) = 2 then passed := passed + 1; else failed := failed || ('T12 ' || r::text); end if;
+  -- T13 not into a production batch as the top-up of its next cycle (batch.next)
+    select jsonb_agg(jsonb_build_object('piece_id', coalesce(block_id, seed_id), 'row', 4, 'col', cell_no, 'x', cell_no * 11 - 30, 'y', 0)) into cells from batch_cells where batch_id = c2b;
+    cells := cells || jsonb_build_object('piece_id', ids[2], 'row', 4, 'col', 5, 'x', 25, 'y', 0);
+    r := pg_temp.send(s_sup, 'batch.next', jsonb_build_object('id', gen_random_uuid(), 'batch_id', c2b, 'layout_version', (select layout_version from batches where id = c2b), 'total_weight', 100, 'photos', pg_temp.photo(),
+      'heights', (select jsonb_object_agg(y->>'piece_id', 3.0) from jsonb_array_elements(cells) y), 'add', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', ids[2])), 'cells', cells, 'holder_size', 80,
+      'layout', jsonb_build_object('rows', '[8,8,8,8,8,8,8,8]'::jsonb, 'size', 10, 'off', '[]'::jsonb)));
+    if r->>'error' like 'TRIAL_REJECT (' || (select block_no from blocks where id = ids[2]) || ' %' and not exists (select 1 from batch_cells where batch_id = c2b and block_id = ids[2]) then passed := passed + 1; else failed := failed || ('T13 ' || r::text); end if;
+    end;
   -- T4 a trial chocolate is separated, never faced; what is cut from it stays REJECT
   c3 := pg_temp.lot(s_sup, 'PE10', 3, 'chocolate', true);
   r := pg_temp.laser(s_sup, 'chocolate', (c3->>'choc')::uuid, '["Separate","Same Ht Facing"]', p_las);

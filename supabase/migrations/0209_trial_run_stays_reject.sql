@@ -123,11 +123,14 @@ select pg_temp.patch('public.box_piece_state(uuid)', '/* 0209 */', $q$begin
 create or replace function public.trial_guard(p_kind text, p jsonb) returns void language plpgsql security definer set search_path = public as $$
 declare no text; jid uuid := nullif(p->>'job_id', '')::uuid;
 begin
-  if p_kind in ('batch.load', 'batch.pieces', 'batch.continue') then
+  if p_kind in ('batch.load', 'batch.pieces', 'batch.continue', 'batch.next') then
     select coalesce(k.block_no, s.seed_no) into no from batch_cells c join batches b on b.id = c.batch_id
       left join blocks k on k.id = c.block_id left join seeds s on s.id = c.seed_id
      where c.batch_id = nullif(p->>'batch_id', '')::uuid and not b.is_trial and c.deleted_at is null and c.held_at_cycle is null
-       and c.created_at = transaction_timestamp()   -- put on the holder by this save
+       and (c.created_at = transaction_timestamp()   -- put on the holder by this save
+            -- or named by it: a piece that was in this batch before is put back on its old row
+            or coalesce(c.block_id, c.seed_id)::text = p->>'piece_id'
+            or coalesce(c.block_id, c.seed_id)::text in (select y->>'piece_id' from jsonb_array_elements(case when jsonb_typeof(p->'add') = 'array' then p->'add' else '[]'::jsonb end) y))
        and trial_reject(coalesce(c.block_id, c.seed_id)) limit 1;
   elsif p_kind = 'laser.issue' then
     select i.piece_no into no from laser_job_inputs i join laser_jobs j on j.id = i.job_id
