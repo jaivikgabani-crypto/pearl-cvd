@@ -1052,3 +1052,31 @@ test.describe('issue to polish: a batch the laser gave back in part', () => {
     await p.goto('/polish?packet=k53a'); await text(p, /21 pcs added/);
   });
 });
+
+// 01-01-2027, as live: PKT-3 wholly at an outside laser (126.73 ct on the scale, 128.58 on record), PKT-53 emptied by a split. Neither lies in BOX-1
+test.describe('issued pieces are not in the Vault box', () => {
+  test.use(SIZES.phone);
+  const at = new Date(Date.now() - 20 * 3_600_000).toISOString();
+  const piece = (i: number, o: object) => ({ id: `ob${i}`, type: 'block', cell: i, no: `B${20770 + i}`, code: null, weight: 21.429, pcs: 1, height: 4, length: 10, width: 10, color: null, status: 'available', run: 'JUN02', machine: 'PE01', ended: at, hold: null, ...o });
+  const bx = (box_no: string, o: object) => ({ id: box_no, box_no, name: null, location: 'Lab Office', note: null, purpose: 'packet', auto_fill: false, in_box_id: 'BOX-1', in_box_no: 'BOX-1', created_at: at, items: [] as object[], seeds: [], ...o });
+  const out = Array.from({ length: 6 }, (_, i) => piece(i + 2, { status: 'at_laser', weight: i === 5 ? 21.43 : 21.429 }));
+  const boards = [bx('BOX-1', { name: 'Hold for Laser', role: 'hold_laser', purpose: 'laser', in_box_id: null, in_box_no: null }),
+    bx('PKT-3', { name: 'PK · PE01-JUN02', items: out }), bx('PKT-4', { name: 'PK · PE01-JUN02', items: [piece(20, { status: 'finished' })] }),
+    bx('PKT-53', { name: 'PE17 OCT01-26 (30 pcs)' }), bx('PKT-53-A', { in_box_id: null, in_box_no: null, items: [piece(30, { status: 'in_batch', run: 'OCT01', machine: 'PE17' })] })];
+  const job = { id: 'lj72', job_no: 'LJ/0072', operation: 'pkt', status: 'issued', issued_at: at, to: 'Paresh Laser', outside: true, challan_no: null, input_weight: 126.73, processes: ['Slice'],
+    inputs: out.map((b) => ({ id: `i${b.id}`, piece_type: 'block', piece_id: b.id, piece_no: b.no, code: null, status: 'pending', weight: b.weight, length: 10, width: 10, height: 4, has_seed: false, seed: null, batch_no: null, cells: null })) };
+  const codes = Object.fromEntries(['PKT-3', 'PKT-4', 'PKT-53-A'].map((id) => [id, { box_no: id, split_seq: 0, name: null, machine: id === 'PKT-53-A' ? 'PE17' : 'PE01', run: id === 'PKT-53-A' ? 'OCT01' : 'JUN02', cycle: 1, trial: false, chocolate: null }]));
+  const readable = async (p: Page) => { expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]); expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'wider than the screen').toBeLessThanOrEqual(0); };
+  const shot = async (p: Page, name: string) => { if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png`, fullPage: true }); };
+  for (const theme of ['light', 'dark'] as const) test(`box, packet and search say where they are, ${theme}${theme === 'dark' ? ' @dark-mode' : ''}`, async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'box_board', boards); await rpc(p, 'laser_snapshot', { ...LASER, pending: [job], accepted: {} }); await rpc(p, 'packet_codes', codes);
+    await openAs(p, 'supervisor', theme, '/boxes?box=BOX-1');
+    const inside = p.getByRole('region', { name: 'In this box', exact: true }), gone = p.getByRole('region', { name: 'Out of this box' });
+    await expect(inside.locator('[data-lot]')).toHaveCount(1); await expect(inside).not.toContainText('126.73'); await expect(inside.getByText('PK · PE01-JUN02', { exact: true })).toHaveCount(1);   // the headline only, no repeated subtitle
+    await expect(gone).toContainText('6 pcs at the laser · Paresh Laser · LJ/0072 · 126.73 ct sent (on record 128.58 ct)'); await expect(gone).toContainText(/PE01/);
+    await readable(p); await shot(p, `box-out-${theme}`);
+    await p.goto('/packet?id=PKT-3'); await expect(p.getByRole('status', { name: 'Out now' })).toContainText('126.73 ct sent'); const totals = p.getByLabel('Packet totals'); await expect(totals).toContainText('Sent ct'); await expect(totals).toContainText('128.58'); await expect(p.getByRole('button', { name: 'Put in a box' })).toHaveCount(0); await readable(p); await shot(p, `packet-out-${theme}`);
+    await p.goto('/packet?id=PKT-53'); await expect(p.getByRole('heading', { level: 1 })).toContainText(/PE17.*OCT01/); await expect(p.getByRole('region', { name: 'Split into' })).toContainText('1 pc'); await readable(p); await shot(p, `packet-split-${theme}`);
+    await p.goto('/boxes'); await p.getByRole('searchbox', { name: 'Find in all boxes' }).fill('PKT-3'); await expect(p.getByRole('region', { name: 'Find in the boxes' })).toContainText('Not in a box · 6 pcs at the laser');
+  });
+});
