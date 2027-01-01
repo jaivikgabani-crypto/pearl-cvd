@@ -1,7 +1,7 @@
 // Offline mutation queue. Every entry is written locally first, then pushed in order.
 // The server (sync_push) is idempotent, so re-sending after a dropped connection is safe.
 // Nothing is ever silently dropped: rejected items stay as 'conflict' and show in the badge.
-import { db, type OutboxItem } from './db';
+import { db, onceMore, type OutboxItem } from './db';
 import { announce } from './saved';
 
 export function uuid(): string {
@@ -114,7 +114,7 @@ export function flush(push: PushFn, batchSize = 50, ready: (item: OutboxItem) =>
 export async function pendingItems() { return db().outbox.where('status').equals('pending').sortBy('created_at'); }
 /** Pending entries + entries sent after `since` (a snapshot fetched before they reached the server does not contain them yet). */
 export async function itemsSince(since: number) {
-  const [pend, sent] = await Promise.all([pendingItems(), db().outbox.where('status').equals('sent').filter((i) => (i.sent_at ?? 0) > since).toArray()]);
+  const [pend, sent] = await onceMore(async () => Promise.all([pendingItems(), db().outbox.where('status').equals('sent').filter((i) => (i.sent_at ?? 0) > since).toArray()]));
   return [...sent, ...pend].sort((a, b) => a.created_at - b.created_at);
 }
 export async function conflictItems() { return db().outbox.where('status').equals('conflict').reverse().sortBy('created_at'); }
@@ -134,11 +134,11 @@ export function settled(id: string, ms: number): Promise<OutboxItem | null> {
 }
 
 export async function counts() {
-  const [pending, conflict] = await Promise.all([
+  const [pending, conflict] = await onceMore(async () => Promise.all([
     db().outbox.where('status').equals('pending').count(),
     db().outbox.where('status').equals('conflict').count(),
-  ]);
-  const last = (await db().kv.get('last_sync'))?.value as string | undefined;
+  ]));
+  const last = (await onceMore(() => db().kv.get('last_sync')))?.value as string | undefined;
   return { pending, conflict, lastSync: last ? new Date(last) : null };
 }
 async function setLastSync(d: Date) { await db().kv.put({ key: 'last_sync', value: d.toISOString() }); }

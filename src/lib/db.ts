@@ -31,8 +31,13 @@ export const db = () => (_db ??= new PearlDB());
 export const _setDbForTests = (d: PearlDB) => { _db = d; };
 export { PearlDB };
 
-export async function kvGet<T>(key: string): Promise<T | undefined> { return (await db().kv.get(key))?.value as T | undefined; }
-export async function kvSet(key: string, value: unknown) { await db().kv.put({ key, value }); }
+/** iOS cuts off the storage step in progress when the app goes to the background ("AbortError: Transaction aborted", Sentry PEARL-CVD-M):
+ *  do it once more. Only for steps that are safe to repeat (reads, a put of the same value); a second failure still comes out. */
+export async function onceMore<T>(step: () => PromiseLike<T>): Promise<T> {
+  try { return await step(); } catch (e) { if ((e as Error)?.name !== 'AbortError') throw e; return await step(); }
+}
+export async function kvGet<T>(key: string): Promise<T | undefined> { return (await onceMore(() => db().kv.get(key)))?.value as T | undefined; }
+export async function kvSet(key: string, value: unknown) { await onceMore(() => db().kv.put({ key, value })); }
 /** Save copies for offline after the screen has drawn them (owner 22-12-2026: 1 MB of floor data was written before it was shown).
  *  All in one write, so a snapshot and the time it was asked for never part. */
 export function kvSaveSoon(values: Record<string, unknown>) {
