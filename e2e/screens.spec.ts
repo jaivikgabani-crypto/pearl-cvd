@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test, type Locator } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
-import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, LASER, POLISH, PACKED, WAITING } from './mock/data';
+import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, LASER, POLISH, PACKED, WAITING, YY } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
 test.describe.configure({ mode: 'parallel' });
@@ -67,7 +67,7 @@ async function pieceLabels(p: Page) {
 /** all labels of a box: a chocolate, and a packet of blocks */
 async function boxRoll(p: Page) {
   const row = (sr: number, o: object) => ({ id: `mr${sr}`, sr, machine: 'PE24', lot: 'DEC01', pcs: 30, ct: 242.25, avg_h: 3.2, sd_date: null, size_group: '10x10', tag: null, source: 'app', chocolate_id: null, chocolate_no: null, barcode: null, packet_id: null, packet_no: null, in_box: true, status: 'available', blocks: [], ...o });
-  const ran = { machine: 'PE24', run: 'DEC01-26' };
+  const ran = { machine: 'PE24', run: `DEC01-${YY}` };
   await rpc(p, 'piece_codes', { CH_1062: { kind: 'chocolate', no: 'CH_1062', serial: 'CH_1062', ...ran, cycle: 2 }, B22401: { kind: 'block', no: 'B22401', serial: 'B22401', ...ran, cell: 1, batch_no: 'P1062' }, P1062: { kind: 'batch', no: 'P1062', serial: 'P1062', ...ran, cycle: 2 } });
   await rpc(p, 'box_manifest_list', [row(1, { kind: 'chocolate', code: 'CH · PE24-DEC01', chocolate_id: 'ch62', chocolate_no: 'CH_1062' }), row(2, { kind: 'packet', code: 'PK · PE24-DEC01 · C2', tag: 'SEED REMOVE', packet_id: 'PKT-2', packet_no: 'PKT-2', pcs: 6, ct: 8.4, blocks: [{ seq: 1, code: 'B3462', block_no: 'B22401' }] })]);
   await p.reload(); await roll(p, 'box-labels', 2);
@@ -1078,5 +1078,31 @@ test.describe('issued pieces are not in the Vault box', () => {
     await p.goto('/packet?id=PKT-3'); await expect(p.getByRole('status', { name: 'Out now' })).toContainText('126.73 ct sent'); const totals = p.getByLabel('Packet totals'); await expect(totals).toContainText('Sent ct'); await expect(totals).toContainText('128.58'); await expect(p.getByRole('button', { name: 'Put in a box' })).toHaveCount(0); await readable(p); await shot(p, `packet-out-${theme}`);
     await p.goto('/packet?id=PKT-53'); await expect(p.getByRole('heading', { level: 1 })).toContainText(/PE17.*OCT01/); await expect(p.getByRole('region', { name: 'Split into' })).toContainText('1 pc'); await readable(p); await shot(p, `packet-split-${theme}`);
     await p.goto('/boxes'); await p.getByRole('searchbox', { name: 'Find in all boxes' }).fill('PKT-3'); await expect(p.getByRole('region', { name: 'Find in the boxes' })).toContainText('Not in a box · 6 pcs at the laser');
+  });
+});
+
+// trial-run pieces are REJECT (0209): an Admin releases one by name with a reason and a PIN; the laser list does not offer them
+for (const theme of ['light', 'dark'] as const) test.describe(`trial-run rejects ${theme}`, () => {
+  test.use(SIZES.phone);
+  const fine = async (p: Page, name: string) => {
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/${name}-${theme}.png` });
+    expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'the page is wider than the screen').toBeLessThanOrEqual(0);
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+  };
+  test('hold pieces: listed, released only with a reason @dark-mode', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'trial_reject_list', [{ id: 'tr1', type: 'block', no: 'B22601', status: 'available', height: 1.42, weight: 1.35 }]);
+    await openAs(p, 'admin', theme, '/hold'); const card = p.getByRole('region', { name: 'Trial-run rejects' });
+    await expect(card).toContainText('Trial-run pieces · REJECT (1)'); await card.getByRole('button', { name: 'Release' }).click();
+    const ask = p.getByRole('alertdialog', { name: 'Release from REJECT' }), go = ask.getByRole('button', { name: /sign with PIN/ }); await expect(go).toBeDisabled();
+    await ask.getByLabel('Reason').fill('Checked, good'); await fine(p, 'trial-release'); await go.click(); await typePin(p);
+    await expect.poll(() => lastSaved('trial.release')?.piece_ids).toEqual(['tr1']); expect(lastSaved('trial.release')?.reason).toBe('Checked, good');
+  });
+  test('laser issue: trial-run pieces are not offered @dark-mode', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); const picks = picksWith(['PKT-2']); const first = picks.blocks[0];
+    await rpc(p, 'floor_pieces', { ...picks, trial_reject: [first[0]] });
+    await openAs(p, 'supervisor', theme, '/laser?issue=ch62'); await text(p, '1 trial-run piece is REJECT: not listed here. An Admin or the Owner releases it on Hold pieces.');
+    const find = p.getByRole('region', { name: 'Find pieces' }); await find.getByPlaceholder(/^Scan, or type/).fill(String(first[1])); await expect(find.getByText(/No available piece/)).toBeVisible(); await expect(find.getByText('Pick all 8 pcs')).toHaveCount(0);
+    await fine(p, 'laser-issue-trial');
   });
 });

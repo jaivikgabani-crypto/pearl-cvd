@@ -23,6 +23,7 @@ import { act, type Batch, batchMatches, batchTitle, useFloor, batchHint, lastCyc
 import { batchText } from '@/lib/batchName';
 import { type ChocRow, issueRank, type Laser } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
+import { trialRejectNote, trialRejects, withoutTrialRejects } from '@/lib/trialReject';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { nameMatch } from '@/components/ui';
@@ -61,7 +62,7 @@ function batchPicks(b: Batch): Pick[] {
 export default function Issue({ laser, issuedIds, done, preselect, batchId, scan }: { /** a label scanned on the Laser page */ scan?: string; laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null; batchId?: string | null }) {
   const nk = useNumKeys(); const router = useRouter();
   const DK = `laser-issue:${batchId ?? preselect ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
-  const { person } = useSession(); const { pieces, floor } = useFloor();
+  const { person } = useSession(); const { pieces: all_, floor } = useFloor(); const { pieces, n: trialOut } = useMemo(() => withoutTrialRejects(all_), [all_]);   // 0209: not offered
   // ?pieces=<batch> (owner 06-12-2026): the loose blocks of a short cycle go out together and come back to that batch
   const forBatch = batchId ? floor?.batches?.find((b) => b.id === batchId) ?? null : null;
   const op = 'facing' as 'facing' | 'pkt'; const [ticked, setProcs] = useDraftState<string[]>(DK, 'procs', []); const [why, setWhy] = useDraftState(DK, 'why', ''); const [q, setQ] = useState('');
@@ -83,7 +84,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   }, [forBatch, dropped]); // eslint-disable-line react-hooks/exhaustive-deps
   const [issued, setIssued] = useState<{ id: string; what: string; route: Route; labels?: ReturnType<typeof issueLabels>['labels'] } | null>(null);
   // packets (owner 20-12-2026): which picked blocks came from which packet, to split it (-A / -B) and print its labels after the issue
-  const packets = usePacketBoard(); const pcodes = usePacketCodes((packets ?? []).map((b) => b.id));
+  const board = usePacketBoard(); const trial = useMemo(() => trialRejects(all_), [all_]); const packets = useMemo(() => board?.map((b) => ({ ...b, items: b.items.filter((i) => !trial.has(i.id)) })) ?? null, [board, trial]); const pcodes = usePacketCodes((packets ?? []).map((b) => b.id));
   const [fromPkt, setFromPkt] = useState<Record<string, { box: PBox; ids: string[] }>>({});
   const pickPacket = (box: PBox, items: PItem[]) => {
     const add = items.filter((i) => !picked.some((p) => p.piece_id === i.id) && !issuedIds.has(i.id)); setDropped((d) => d.filter((x) => !add.some((i) => i.id === x)));
@@ -224,6 +225,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
             <span><span className="mr-2 rounded ui-solid px-1.5 py-0.5 text-[10px] font-bold uppercase">batch</span><PeCode no={b.batch_no ?? 'New batch'} hint={batchHint(b)} now /> · {(b.cells ?? []).filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
               <span className="block text-xs text-slate-500">After cycle {lastCycleNo(b)} · separated, in the lab</span></span>
             <span className="font-semibold text-slate-900">Pick all →</span></Link></li>))}</ul>}
+        {trialOut > 0 && <p role="note" className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{trialRejectNote(trialOut)}</p>}
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.piece_id}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}>
             <KindPill kind={kindOf(r.piece_type)} className="mr-2" />

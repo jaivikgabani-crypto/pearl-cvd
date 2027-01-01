@@ -25,6 +25,7 @@ import { act, type Batch, batchHint, batchTitle, type Pieces } from '@/lib/floor
 import { layoutVer } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import { partText, type PolishBatch, type PolishJob, SIDES, type Side, sidesText } from '@/lib/polish';
+import { trialRejectNote, trialRejects, withoutTrialRejects } from '@/lib/trialReject';
 import { useSession } from '@/lib/session';
 import { pickedOr, staffFor, staffName } from '@/lib/staff';
 import { fromShortCode, shortCode } from '@/lib/shortcode';
@@ -46,15 +47,17 @@ function batchPicks(b: PolishBatch): Pick[] {
 /** every piece a search or a scan may add: the polished ones of such a batch too, for one more pass */
 const allPicks = (b: PolishBatch): Pick[] => (b.rest ? batchPicks({ ...b, cells: [...(b.cells ?? []), ...b.rest.polished] }) : batchPicks(b));
 
-export default function PolishIssue({ waiting: due, polished = [], pieces, preselect, packet = null, ready = true, out = [], done, scan }: { /** in the Lab, polished already since the last cycle: found by scan or search, never listed */ polished?: Batch[]; /** a label scanned on the Polish page */ scan?: string; waiting: PolishBatch[]; pieces: Pieces | null; preselect?: string | null; /** a packet to add with every piece, from its own page */ packet?: string | null; /** the batches are read from the server, not only from this phone */ ready?: boolean; /** what is at polish now: those pieces are not in the packet to issue */ out?: PolishJob[]; done: () => void }) {
+export default function PolishIssue({ waiting: due, polished = [], pieces: inStock, preselect, packet = null, ready = true, out = [], done, scan }: { /** in the Lab, polished already since the last cycle: found by scan or search, never listed */ polished?: Batch[]; /** a label scanned on the Polish page */ scan?: string; waiting: PolishBatch[]; pieces: Pieces | null; preselect?: string | null; /** a packet to add with every piece, from its own page */ packet?: string | null; /** the batches are read from the server, not only from this phone */ ready?: boolean; /** what is at polish now: those pieces are not in the packet to issue */ out?: PolishJob[]; done: () => void }) {
   const DK = `polish-issue:${preselect ?? packet ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
   const waiting = useMemo((): PolishBatch[] => [...due, ...polished.filter((b) => !due.some((x) => x.id === b.id))], [due, polished]);
   const { person, boot } = useSession();
+  // 0209: what came out of a trial run is REJECT: neither loose, from a packet, nor from its batch
+  const { pieces, n: trialOut } = useMemo(() => withoutTrialRejects(inStock), [inStock]); const trial = useMemo(() => trialRejects(inStock), [inStock]);
   const [jobSide, setJobSide] = useDraftState<Side>(DK, 'jobSide', 'growth');
   const [issued, setIssued] = useState<{ ids: string[]; what: string; route: Route; labels?: ReturnType<typeof issueLabels>['labels'] } | null>(null);   // challan offer after issue (owner 09-12-2026)
   // packet-based handover (owner 20-12-2026): pick a whole packet or some of its blocks; a partial issue splits it into -A / -B
   const board = usePacketBoard(); const away = useMemo(() => new Set(out.flatMap((j) => j.pieces.map((p) => p.piece_id))), [out]);
-  const packets = useMemo(() => board?.map((b) => ({ ...b, items: [...b.items, ...(b.seeds ?? [])].filter((i) => !away.has(i.id)) })) ?? null, [board, away]);   // seeds kept with the blocks go too
+  const packets = useMemo(() => board?.map((b) => ({ ...b, items: [...b.items, ...(b.seeds ?? [])].filter((i) => !away.has(i.id) && !trial.has(i.id)) })) ?? null, [board, away, trial]);   // seeds kept with the blocks go too
   const pcodes = usePacketCodes((packets ?? []).map((b) => b.id));
   const [fromPkt, setFromPkt] = useState<Record<string, { box: PBox; ids: string[] }>>({});
   const [pickedAll, setPicked] = useDraftState<Pick[]>(DK, 'picked', () => { const b = waiting.find((x) => x.id === preselect); return b ? batchPicks(b) : []; });
@@ -74,11 +77,11 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
   const results = useMemo(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q).toLowerCase();
-    const cells = waiting.flatMap(allPicks).filter((p) => !taken.has(p.key) && (p.no.toLowerCase().includes(t) || (p.batch_no ?? '').toLowerCase().includes(t) || (p.name ?? '').toLowerCase().replace(/[\s/-]+/g, ' ').includes(t.replace(/[\s/-]+/g, ' ')) || (p.code ?? '').toLowerCase() === t || numMatch(q, p.before))).slice(0, 15);
+    const cells = waiting.flatMap(allPicks).filter((p) => !taken.has(p.key) && !trial.has(p.piece_id ?? '') && (p.no.toLowerCase().includes(t) || (p.batch_no ?? '').toLowerCase().includes(t) || (p.name ?? '').toLowerCase().replace(/[\s/-]+/g, ' ').includes(t.replace(/[\s/-]+/g, ' ')) || (p.code ?? '').toLowerCase() === t || numMatch(q, p.before))).slice(0, 15);
     const st = stock.filter(({ r }) => !taken.has(`s:${r[0]}`) && ((/[a-z]/i.test(q) && !!(r[8] || r[9]) && nameMatch(q, batchText(r[8], r[9]))) || r[1].toLowerCase().includes(t) || r[2] === q.trim() || r[1].toLowerCase() === code
       || (shortCode('block', r[2]) ?? '').toLowerCase() === t || (shortCode('seed', r[2]) ?? '').toLowerCase() === t || numMatch(q, r[3], r[4], r[5], r[6]))).slice(0, 20).map(({ type, r }) => stockPick(type, r));
     return [...cells, ...st];
-  }, [q, waiting, stock, picked, jobSide]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, waiting, stock, picked, jobSide, trial]);   // eslint-disable-line react-hooks/exhaustive-deps
   const has = (id: string) => picked.some((p) => p.piece_id === id); const home = useMemo(() => new Set(waiting.flatMap(allPicks).map((p) => p.piece_id).filter((x): x is string => !!x)), [waiting]);
   const pickPacket = (box: PBox, items: PItem[]) => {
     // blocks the laser separated lie in a packet but still belong to their batch: they go as pieces of that batch (0175 audit, PKT-35 was refused)
@@ -190,6 +193,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
         <ScanField onCode={addScanned} start={pieces ? scan : undefined} count={picked.length} value={q} onText={setQ} placeholder="Scan, or type seed / block no., carat or size" label="Search pieces" />
         {said && src && <p role="status" className="mt-2 text-sm font-medium text-slate-700">{packetText(pcodes[src.id], src.box_no)}: {said.n ? `${said.n} pcs added${said.left ? `. Left out: ${said.left}` : ''}` : `nothing to issue${said.left ? `, ${said.left}` : ''}`}</p>}
         <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set(picked.map((p) => p.piece_id ?? ''))} home={home} onPick={pickPacket} />
+        {trialOut > 0 && <p role="note" className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{trialRejectNote(trialOut)}</p>}
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.key}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { add(r); setQ(''); }}>
             <KindPill kind={kindOf(r.type)} className="mr-2" />

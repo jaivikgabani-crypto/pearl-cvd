@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import type { BoxRole } from './boxRole';
 import type { Pieces } from './floor';
 import { type PBox, useBoxBoard } from './packets';
+import { trialRejects } from './trialReject';
 
 /** piece id → the role of the vault box it is in, through its packet too */
 export function rolesOfPieces(board: PBox[] | null): Map<string, BoxRole> {
@@ -20,5 +21,5 @@ export function batchable(pieces: Pieces | null, roles: Map<string, BoxRole>) {
 export const TRIAL_FROM_REJECT = 'Trial run (from Rejection Box)';
 export function useBatchBoxes(pieces: Pieces | null) {
   const board = useBoxBoard();
-  return useMemo(() => { const roles = rolesOfPieces(board); return { ...batchable(pieces, roles), fromReject: (id: string | null | undefined) => !!id && roles.get(id) === 'reject' }; }, [pieces, board]);
+  return useMemo(() => { const roles = rolesOfPieces(board); const trial = trialRejects(pieces); return { ...batchable(pieces, roles), fromReject: (id: string | null | undefined) => !!id && (roles.get(id) === 'reject' || trial.has(id)) }; }, [pieces, board]);
 }

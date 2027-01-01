@@ -15,7 +15,9 @@ export const BOOT = { device: { id: 'dev', label: 'Mock', site_id: 's', mode: 'p
 
 // ── floor ──
 const code = (n: number) => `PE${String(n).padStart(2, '0')}`; const MON = ['DEC', 'NOV', 'OCT'];
-const run = (n: number) => `${MON[n % 3]}${String(1 + (n % 4)).padStart(2, '0')}-26`;
+/** the factory's year (IST), two digits, as runCode() reads it: a run of this year is named without it, so the fixtures hold in any year */
+export const YY = String(new Date(Date.now() + 5.5 * 3_600_000).getUTCFullYear()).slice(-2);
+const run = (n: number) => `${MON[n % 3]}${String(1 + (n % 4)).padStart(2, '0')}-${YY}`;
 const cells = (n: number, h = 1.1) => Array.from({ length: n }, (_, i) => ({ id: `c${i}`, cell_no: i + 1, row: 1 + Math.floor(i / 6), col: 1 + (i % 6), piece_type: i % 5 === 4 ? 'seed' : 'block', piece_no: i % 5 === 4 ? `S${20100 + i}` : `B${22000 + i}`, start_weight: 1.2, start_width: 10, start_height: h }));
 const batch = (k: number, o: any = {}) => ({ id: `b${k}`, batch_no: `P${1000 + k}`, ident_machine: code(1 + (k % 30)), ident_run: run(k), seed_size: 10, holder_size: 80, recipe: 'R3', status: 'waiting', total_pieces: 24 + (k % 12), total_weight: 210.4 + k, weight_now: 210.4 + k,
   cells: cells(24 + (k % 12)), cycles_done: 2, moly_stacking_text: null, now_heights: null, loaded_at: ago(400), route: null, held_by: null, machine: code(1 + (k % 30)),
