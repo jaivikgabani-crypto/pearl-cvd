@@ -1,4 +1,4 @@
-// The signal-only Run Feed (0200): the log's words, the shift digest, the health line, the chart series.
+// The log in the Run Feed (0200, 0208): its words, what is shown and what is a blip, the alerts badge, the chart series.
 import { describe, expect, it } from 'vitest';
 import { type FeedEntry, filtered } from '../src/lib/runFeed';
 import { plcParams, pointsOf, type Series, stretches } from '../src/lib/plcSeries';
@@ -11,7 +11,7 @@ const e = (id: string, at: string, x: Partial<FeedEntry> = {}): FeedEntry => ({ 
 const ev = (kind: SignalEvent['kind'], key: string, at: string, x: Partial<SignalEvent> = {}): SignalEvent => ({ kind, key, at, end: at, from: null, to: null, peak: null, raw: null, ...x });
 const signal = (x: Partial<RunSignal> = {}): RunSignal => ({ connected: true, hours: null, stage: 'growth', events: [], alarms: [], shifts: [], ...x });
 const feed = (human: FeedEntry[], s: RunSignal | null, x: { running?: boolean; now?: string } = {}) =>
-  buildFeed({ human, signal: s, now: Date.parse(x.now ?? ist('2026-12-25T12:00:00')), running: x.running ?? true, endAt: null, hoursIn: () => 6 });
+  buildFeed({ human, signal: s, now: Date.parse(x.now ?? ist('2026-12-25T12:00:00')), running: x.running ?? true, endAt: null });
 
 describe('words for a signal', () => {
   it('a trip and a ramp-down are told apart', () => {
@@ -27,14 +27,15 @@ describe('words for a signal', () => {
 });
 
 describe('the feed', () => {
-  it('folds routine readings into one digest a shift and keeps what a person wrote', () => {
-    const human = [e('a', ist('2026-12-24T09:00:00'), { vals: { temp: 950, power: 5000 } }), e('b', ist('2026-12-24T10:00:00'), { vals: { temp: 962, power: 5000 }, photos: [1] }),
-      e('n', ist('2026-12-24T11:00:00'), { quiet: false, lines: [{ t: 'edge fine', tone: 'quote' }] }), e('lk', ist('2026-12-24T12:00:00'), { type: 'leak', quiet: false })];
+  it('keeps every reading as its own card with only its own photos', () => {
+    const human = [e('a', ist('2026-12-24T09:00:00'), { photos: [1] }), e('b', ist('2026-12-24T10:00:00'), { photos: [2] })];
     const out = feed(human, null);
-    expect(out.map((x) => x.id)).toEqual(['n', 'lk', 'dg-2026-12-24-day']);
-    expect(out[2].folded?.map((x) => x.id)).toEqual(['a', 'b']);
-    expect(out[2].lines[0].t).toBe('6 h · 950–962 °C · 5000 W · no alerts');
-    expect(filtered(out, 'notes').map((x) => x.id)).toEqual(['n', 'b']);
+    expect(out.map((x) => [x.id, x.photos])).toEqual([['a', [1]], ['b', [2]]]);
+  });
+  it('signed steps with photos are never put together', () => {
+    const s = (id: string, photos: number[]) => e(id, ist('2026-12-24T09:00:00'), { type: 'stage', quiet: false, photos });
+    expect(feed([s('a', [1]), s('b', [2])], null)).toHaveLength(2);
+    expect(feed([s('a', []), s('b', [])], null)).toHaveLength(1);
   });
   it('puts the log’s trip onto the shut-down a person wrote, not a second card', () => {
     const out = feed([e('shutdown', ist('2026-12-24T10:10:00'), { type: 'shutdown', quiet: false })], signal({ events: [ev('plasma', 'off_trip', ist('2026-12-24T10:00:00'))] }), { running: false });
@@ -42,17 +43,36 @@ describe('the feed', () => {
     expect(out[0].alert).toBe(true);
     expect(out[0].badges?.[0].t).toBe('Sudden / DB trip');
   });
-  it('a normal 100 h run stays within 12–20 cards', () => {
-    const human: FeedEntry[] = [e('start', ist('2026-12-20T09:00:00'), { type: 'start', quiet: false })];
-    for (let h = 1; h < 100; h++) human.push(e(`r${h}`, new Date(Date.parse(human[0].at) + h * 3_600_000).toISOString(), { vals: { temp: 950, power: 5000 } }));
-    const out = feed(human, signal({ events: [ev('plasma', 'on', ist('2026-12-20T08:00:00')), ev('growth', 'on', ist('2026-12-20T09:00:00'))] }));
-    expect(out.length).toBeGreaterThanOrEqual(10); expect(out.length).toBeLessThanOrEqual(20);
+  it('a fault shows only when it lasted 5 minutes, with its peak and whether it came back', () => {
+    const f = (min: number, at: string) => ev('fault', 'rp', ist(at), { end: new Date(Date.parse(ist(at)) + min * 60_000).toISOString(), peak: 260, from: 100 });
+    const out = feed([], signal({ events: [f(2, '2026-12-24T09:00:00'), f(7, '2026-12-24T10:00:00'), f(9, '2026-12-25T11:50:00')] }));
+    expect(out.map((x) => [x.badges?.[0].t, x.lines[0].t])).toEqual([['Recovered', 'Peak 260 W (usual 100 W) · 7 min'], ['Ongoing', 'Peak 260 W (usual 100 W) · 9 min']]);
   });
-  it('health: clean, or how many alerts and trips', () => {
-    expect(health([], signal())).toEqual({ ok: true, text: 'Clean run · 0 trips' });
-    expect(health([], null)).toEqual({ ok: true, text: 'Clean run' });
+  it('a LabVIEW alarm under 5 minutes is left out; a vacuum one is not', () => {
+    const a = (label: string, min: number) => ({ at: ist('2026-12-24T09:00:00'), end: new Date(Date.parse(ist('2026-12-24T09:00:00')) + min * 60_000).toISOString(), labels: [label] });
+    expect(feed([], signal({ alarms: [a('CDA Air Low', 2)] }))).toEqual([]);
+    expect(feed([], signal({ alarms: [a('CDA Air Low', 6)] }))[0].badges?.[0].t).toBe('Recovered');
+    expect(feed([], signal({ alarms: [a('Vacuum lost', 1)] }))).toHaveLength(1);
+  });
+  it('a move that goes back within two hours is one excursion, with peak and duration', () => {
+    const step = (at: string, from: number, to: number, key = 'temp') => ev('step', key, ist(at), { from, to });
+    const out = feed([], signal({ events: [step('2026-12-24T09:00:00', 950, 990), step('2026-12-24T09:40:00', 990, 952)] }));
+    expect(out.map((x) => [x.tag, x.alert, x.lines[0].t])).toEqual([['Temp excursion', true, 'Peak 990 °C (from 950) · 40 min']]);
+    // the database saw it come back by itself
+    expect(feed([], signal({ events: [ev('step', 'temp', ist('2026-12-24T09:00:00'), { end: ist('2026-12-24T09:08:00'), from: 950, to: 950, peak: 990 })] })).map((x) => x.tag)).toEqual(['Temp excursion']);
+    // gone for good: a change, not an alert; a fifth of the pressure: a loss
+    expect(feed([], signal({ events: [step('2026-12-24T09:00:00', 950, 990)] }))[0]).toMatchObject({ tag: 'Temp changed', alert: false });
+    expect(feed([], signal({ events: [step('2026-12-24T09:00:00', 100, 60, 'pres')] }))[0]).toMatchObject({ tag: 'Pressure loss', alert: true });
+  });
+  it('the growth after a Treatment Run says so; the chamber opening after the end is the unload', () => {
+    const s = signal({ events: [ev('treatment', 'on', ist('2026-12-24T09:00:00')), ev('growth', 'on', ist('2026-12-24T11:00:00')), ev('chamber', 'open', ist('2026-12-24T20:00:00'))] });
+    const out = buildFeed({ human: [], signal: s, now: Date.parse(ist('2026-12-25T12:00:00')), running: false, endAt: ist('2026-12-24T18:00:00') });
+    expect(out.map((x) => x.tag)).toEqual(['Treatment Run started', 'Treatment → Growth', 'Unloaded · chamber opened']);
+  });
+  it('the alerts badge: clean, or how many alerts and defects', () => {
+    expect(health([])).toEqual({ ok: true, text: 'Clean run' });
     const s = signal({ events: [ev('plasma', 'off_trip', ist('2026-12-24T10:00:00'))] });
-    expect(health(feed([], s, { running: false }), s)).toEqual({ ok: false, text: '1 alert · 1 trip' });
+    expect(health(feed([e('d', ist('2026-12-24T11:00:00'), { type: 'defect' })], s, { running: false }))).toEqual({ ok: false, text: '1 alert · 1 defect' });
   });
 });
 
@@ -83,7 +103,7 @@ describe('Run Feed v2 (0201)', () => {
   it('a shut-down takes the log’s ramp-down, plasma off and the steps of the ramp', () => {
     const human = [e('shutdown', ist('2026-12-24T09:02:00'), { type: 'shutdown', quiet: false, lines: [{ t: 'height reached', tone: 'quote' }] })];
     const out = feed(human, signal({ events: [...down, ev('plasma', 'off_ramp', ist('2026-12-24T10:55:00'), { peak: 115 })] }), { running: false });
-    expect(out.filter((x) => x.type !== 'digest').map((x) => x.id)).toEqual(['shutdown']);
+    expect(out.map((x) => x.id)).toEqual(['shutdown']);
     const c = out.find((x) => x.id === 'shutdown')!;
     expect(c.plc?.map((p) => p.t)).toEqual(['Ramp-down started', 'Plasma off']);
     expect(c.span).toEqual({ from: ist('2026-12-24T09:00:00'), to: ist('2026-12-24T10:55:00') });
@@ -98,13 +118,6 @@ describe('Run Feed v2 (0201)', () => {
   it('the Treatment Run has its own start and end cards', () => {
     const out = feed([], signal({ events: [ev('treatment', 'on', ist('2026-12-24T09:00:00')), ev('treatment', 'off', ist('2026-12-24T11:00:00'))] }));
     expect(out.filter((x) => x.type === 'milestone').map((x) => x.tag)).toEqual(['Treatment Run started', 'Treatment Run ended']);
-  });
-  it('a digest keeps the shift’s observations, plan and defects for its details', () => {
-    const human = [e('a', ist('2026-12-24T09:00:00'), { vals: { temp: 950, power: 5000 } }), e('n', ist('2026-12-24T11:00:00'), { quiet: false, lines: [{ t: 'edge fine', tone: 'quote' }] }),
-      e('p', ist('2026-12-24T12:00:00'), { quiet: false, plan: { t: 'Add CH4', go: false } })];
-    const d = feed(human, null).find((x) => x.type === 'digest')!;
-    expect(d.notes?.map((x) => x.id)).toEqual(['n', 'p']);
-    expect(d.span?.from).toBe(ist('2026-12-24T08:00:00'));
   });
   it('a gas’s own flow is only in the details for an unlocked Owner', () => {
     expect(chartsFor(false).flatMap((c) => c.keys)).not.toContain('ch4');

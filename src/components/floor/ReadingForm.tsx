@@ -17,6 +17,7 @@ import PlanPicker from './PlanPicker';
 import HandoverCard from './HandoverCard';
 import ObsPicker from './ObsPicker';
 import { allChips } from '@/lib/obsChips';
+import { headKey } from '@/lib/runInsight';
 import { NO_PLAN, obsText, okTags, type Plan, planGap, planPayload } from '@/lib/shiftHandover';
 import { type Defect, defectDraft, DefectFields, defectEmpty, defectGap, defectNames, defectPayload, NO_DEFECT, useSameHolder } from './DefectReport';
 import { useDraftState } from '@/lib/drafts';
@@ -32,7 +33,7 @@ const MAIN: F[] = [{ key: 'temp', label: 'Temp', unit: '°C' }, { key: 'power', 
   { key: 'plenum_set', label: 'Plenum Set', set: true }, { key: 'plenum', label: 'Plenum Act.' }];
 // Owner 02-12-2026: the gas recipe is set in the machine and not shown to operators except H2; nothing else (pieces, size) changes while running.
 /** a tick that is also a defect goes into the defect report (owner 19-12-2026) */
-const quick = () => allChips().flatMap((c) => (c.defect ? [{ tag: c.key, defect: c.defect as string }] : []));
+const quick = () => allChips().flatMap((c) => (c.defect ? [{ tag: c.key, defect: headKey(c.defect) }] : []));
 const H2: F = { key: 'h2', label: 'H2', unit: 'sccm' };
 const PRE: F[] = [{ key: 'm_torr', label: 'Pressure', unit: 'mTorr' }, { key: 'moly_temp', label: 'Moly temp', unit: '°C' },
   { key: 'moly_h', label: 'Moly H', unit: 'mm' }, { key: 'total_pcs', label: 'Total pcs' }, { key: 'size', label: 'Size', unit: 'mm' }];
@@ -193,6 +194,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         <textarea ref={obsRef} className="min-h-12 w-full rounded-xl border border-slate-300 p-3" rows={1} placeholder="Anything else (optional)"
           aria-label="Your observation" value={obs} onChange={(e) => setObs(e.target.value)} />
         <PhotoInput label={`Photos inside the machine · ${photos.length} of 3${type === 'hourly' ? ' needed' : ''}`} kind="reading" value={photos} onChange={setPhotos} compact many />
+        <p className="text-xs text-slate-600">Take them in this order: 1 Plasma · 2 Seeds · 3 Screen.</p>
         {need.photos && photos.length < 3 && <p className="text-sm font-medium text-red-700" role="alert">Take {3 - photos.length} more photo{3 - photos.length > 1 ? 's' : ''}: a reading needs 3 photos inside the machine.</p>}
       </section>
       {growing && <PlanPicker m={m} value={plan} onChange={(p) => { setPlan(p); setPlanErr(''); }} />}

@@ -47,7 +47,11 @@ begin
   perform set_config('request.headers', json_build_object('x-person-session', s_op)::text, true);
   v := (select layout_version from batches where id = b1);
   hts := (select jsonb_object_agg(coalesce(seed_id, block_id)::text, 2.01) from batch_cells where batch_id = b1);
-  r := pg_temp.push('batch.next', s_op, jsonb_build_object('id', n1, 'batch_id', b1, 'layout_version', v, 'total_weight', 9.1, 'photos', ph, 'heights', hts, 'hold', '[]'::jsonb, 'add', '[]'::jsonb));
+  r := pg_temp.push('batch.next', s_op, jsonb_build_object('id', n1, 'batch_id', b1, 'layout_version', v, 'total_weight', 9.1, 'photos', ph, 'heights', hts, 'hold', '[]'::jsonb, 'add', '[]'::jsonb, 'holder_size', 9));
+  -- H (0208) a holder Ø smaller than the pieces is refused, a new one replaces the saved one even when no piece moves
+  if r->>'error' like 'HOLDER_SIZE_REQUIRED%' and (select holder_size from batches where id = b1) = 80 then passed := passed + 1; else failed := failed || ('H1 ' || r::text); end if;
+  r := pg_temp.push('batch.next', s_op, jsonb_build_object('id', n1, 'batch_id', b1, 'layout_version', v, 'total_weight', 9.1, 'photos', ph, 'heights', hts, 'hold', '[]'::jsonb, 'add', '[]'::jsonb, 'holder_size', 85));
+  if (select holder_size from batches where id = b1) = 85 then passed := passed + 1; else failed := failed || ('H2 ' || r::text); end if;
   if r->>'status' = 'applied' and (r#>>'{result,pieces}')::int = 6 and (r#>>'{result,cycle}')::int = 2 and (select count(*) from batch_continuations where batch_id = b1) = 1 and (select count(*) from batches where id in (b1, b2)) = 2 and (select count(*) from batch_cells where batch_id = b1) = 6 then passed := passed + 1; else failed := failed || ('A ' || r::text); end if;
   -- D1 sent twice (a new client id, same continuation id): nothing doubles
   r := pg_temp.push('batch.next', s_op, jsonb_build_object('id', n1, 'batch_id', b1, 'layout_version', v, 'total_weight', 9.1, 'photos', ph, 'heights', hts));

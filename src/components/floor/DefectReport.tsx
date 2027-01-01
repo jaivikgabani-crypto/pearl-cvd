@@ -11,12 +11,15 @@ import { usePinGate } from '@/components/SignOff';
 import { Swap } from '@/components/ui';
 import { act, type Machine } from '@/lib/floor';
 import { useDraftState } from '@/lib/drafts';
-import { defectLabel, isSerious, layoutVer, type PieceState, pieceStates, placeCells, TAG, tagText, verKey } from '@/lib/layout';
+import { defectLabel, isSerious, layoutVer, type PieceState, pieceStates, placeCells, tagOf, tagText, verKey } from '@/lib/layout';
 import { ackFor, announce } from '@/lib/saved';
 import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
 import { EVENTS, ISSUES } from '@/lib/runInsight';
+import { isOwner } from '@/lib/desk';
 import { useSession } from '@/lib/session';
+import { useDefectTypes } from '@/lib/useDefectTypes';
+import AddDefectType from './AddDefectType';
 import PlanPicker from './PlanPicker';
 import { NO_PLAN, type Plan, planGap, planPayload } from '@/lib/shiftHandover';
 
@@ -80,6 +83,9 @@ export function DefectFields({ m, value, onChange }: { m: Machine; value: Defect
   const map = layout.length > 0;
   const [pick, setPick] = useState<string | null>(null);
   const on = (k: string) => (map ? k in pieces : (defects[k] ?? 0) > 0);
+  useDefectTypes();   // the Admin's list (0208)
+  const { person, boot } = useSession(); const mayAdd = person?.role === 'admin' || isOwner(person, boot);
+  const offered = ISSUES.filter((i) => (i.active && !i.replaced_by) || on(i.key));   // and what this form already holds
   const serious = ISSUES.some((i) => i.serious && on(i.key));
   // with a holder map the counts and the marked cells come from the taps
   const setPieces = (p: Record<string, number[]>) => set({ pieces: p, defects: Object.fromEntries(Object.entries(p).map(([k, c]) => [k, c.length])),
@@ -97,7 +103,7 @@ export function DefectFields({ m, value, onChange }: { m: Machine; value: Defect
     const has = Object.keys(pieces).filter((k) => pieces[k].includes(c.cell_no)); const mine = !!pick && has.includes(pick); const was = old(c)?.now ?? [];
     const lead = mine ? pick! : has.find(isSerious) ?? has[0]; const base = { row: c.row, col: c.col, x: c.x, y: c.y, no: c.cell_no, pressed: mine };
     const said = [...has.map((k) => `${defectLabel(k)} tapped now`), ...was.map((k) => `${defectLabel(k)} already reported`)].join(', ');
-    return { ...base, aria: `Cell ${c.cell_no}${said ? `: ${said}` : ''}`, tag: lead ? `✓${TAG[lead]}${has.length > 1 ? `+${has.length - 1}` : ''}` : was.length ? tagText(was) : null,
+    return { ...base, aria: `Cell ${c.cell_no}${said ? `: ${said}` : ''}`, tag: lead ? `✓${tagOf(lead)}${has.length > 1 ? `+${has.length - 1}` : ''}` : was.length ? tagText(was) : null,
       piece: true, look: lead ? (isSerious(lead) ? 'newRed' : 'newAmber') : old(c)?.tone ?? 'empty' };
   });
   const again = pick ? (holder?.cells ?? []).filter((c) => old(c)?.now.includes(pick)).map((c) => c.cell_no) : [];
@@ -108,7 +114,7 @@ export function DefectFields({ m, value, onChange }: { m: Machine; value: Defect
         <h3 className="font-semibold">What do you see?</h3>
         {map && <p className="text-xs text-slate-600">Tap a defect, then tap the pieces that have it on the holder below. Tap it again to remove it.</p>}
         <ul className="grid grid-cols-2 gap-2">
-          {ISSUES.map((i) => { const isOn = on(i.key), cur = map && pick === i.key;
+          {offered.map((i) => { const isOn = on(i.key), cur = map && pick === i.key;
             return <li key={i.key} className={`rounded-xl ring-inset ${cur ? 'ring-2' : 'ring-1'} ${isOn ? (i.serious ? 'bg-red-500/10 ring-red-500/50' : 'bg-amber-400/15 ring-amber-500/50') : 'ring-slate-300'}`}>
               <button type="button" aria-pressed={isOn} onClick={() => toggle(i.key)} className="flex min-h-11 w-full items-center justify-between gap-1 px-3 text-left text-sm font-semibold">
                 <span>{i.label}</span>
@@ -120,6 +126,7 @@ export function DefectFields({ m, value, onChange }: { m: Machine; value: Defect
                 <button type="button" aria-label={`More ${i.label}`} onClick={() => step(i.key, 1)} className="h-10 w-10 rounded-lg text-xl font-semibold ring-1 ring-inset ring-slate-300">+</button></div>}
             </li>; })}
         </ul>
+        {mayAdd && <AddDefectType />}
       </section>
 
       {map && holder && <section aria-label="Which pieces" className="space-y-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
@@ -133,7 +140,7 @@ export function DefectFields({ m, value, onChange }: { m: Machine; value: Defect
         {pick && <p className="text-center text-xs text-slate-600">Tap a piece, or drag across several.</p>}
         {hint && !pick && <p role="status" className="text-sm font-medium text-amber-800">Tap the defect above first, then its pieces.</p>}
         {again.length > 0 && <p className="text-sm text-slate-700"><b>{active!.label}</b> is already reported on {again.join(', ')}. Tap a piece again only if you see it again.</p>}
-        {[...states.values()].some((x) => x.now.length) && <p className="text-xs text-slate-600">Solid with ✓ = tapped now. Light with a code = already reported in this cycle: {[...new Set([...states.values()].flatMap((x) => x.now))].map((k) => `${TAG[k] ?? k} ${defectLabel(k).toLowerCase()}`).join(', ')}.</p>}
+        {[...states.values()].some((x) => x.now.length) && <p className="text-xs text-slate-600">Solid with ✓ = tapped now. Light with a code = already reported in this cycle: {[...new Set([...states.values()].flatMap((x) => x.now))].map((k) => `${tagOf(k)} ${defectLabel(k).toLowerCase()}`).join(', ')}.</p>}
         {cells.length > 0 && <ul className="space-y-0.5 text-xs text-slate-600">{ISSUES.filter((i) => pieces[i.key]?.length).map((i) =>
           <li key={i.key}><b className="text-slate-800">{i.label}</b> ({pieces[i.key].length}): {[...pieces[i.key]].sort((a, b) => a - b).join(', ')}</li>)}</ul>}
       </section>}
