@@ -11,6 +11,7 @@ import { useReload } from '@/lib/answer';
 import { type PeHint, peShown, usePeNames } from '@/lib/peNames';
 import type { HoldTag } from '@/lib/hold';
 import { PeCode } from '@/components/PeCode';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Qr from '@/components/Qr';
@@ -23,6 +24,8 @@ import { Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
 import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
 import { act } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
+import { usePolish } from '@/lib/polish';
+import { awayMap, inVault, outOf, outText, partsOf, repeatsTitle } from '@/lib/boxAway';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { halfOf } from '@/lib/scanResolve';
@@ -189,7 +192,9 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   const { person, can, boot } = useSession(); const { laser } = useLaser(); const { gate, pinEl: ownPin } = usePinGate(); const { may: admin, askAdmin, adminEl } = useAdminPin();
   const [why, setWhy] = useState<{ title: string; run: (reason: string) => void } | null>(null); const [tab, setTab] = useState<'stock' | 'ledger'>('stock');
   const pinEl = <>{ownPin}{why && <TakeOutAsk title={why.title} close={() => setWhy(null)} onOk={(reason) => { setWhy(null); why.run(reason); }} />}{adminEl}</>;
-  const { boxes, err, local } = useBoxes(); const notIn = waitingIds(useBoxWaiting().data);
+  const { boxes, err, local } = useBoxes(); const { board: polish } = usePolish(); const away = useMemo(() => awayMap(laser, polish), [laser, polish]);
+  // what stands on the shelf: pieces at the laser or at polish are in no box, whatever box their packet belongs to
+  const vaultBoxes = useMemo(() => inVault(boxes ?? [], away), [boxes, away]); const notIn = waitingIds(useBoxWaiting().data);
   const [adding, setAdding] = useState<string[]>([]); const [scan, setScan] = useState(''); const [msg, setMsg] = useState('');
   const [newBox, setNewBox] = useState<{ name: string; location: string; purpose: Purpose; auto: boolean } | null>(null);
   const [rules, setRules] = useState<{ name: string; purpose: Purpose; auto: boolean } | null>(null);
@@ -216,7 +221,13 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   // self-decoding packet codes PK · PE04-MAY01 · C1-B (0134 packet_codes); the PKT no. stays as the small serial
   const codes = usePacketCodes((boxes ?? []).filter(isPkt).map((b) => b.id));
   const pname = usePeNames((boxes ?? []).filter(isPkt).map((b) => b.box_no));
-  const pktTitle = (b: Box) => (codes[b.id]?.machine || codes[b.id]?.run ? packetTitle(codes[b.id], b.box_no) : pname(b.box_no).code);
+  // always run + cycle first: an emptied packet takes them from the parts it was split into, else from the name typed on it
+  const pktTitle = (b: Box) => {
+    if (codes[b.id]?.machine || codes[b.id]?.run) return packetTitle(codes[b.id], b.box_no);
+    const own = pname(b.box_no).code; if (own !== b.box_no || inPkt(b).length) return own;
+    const part = partsOf(boxes ?? [], b).map((x) => codes[x.id]).find((c) => c?.machine || c?.run);
+    return part ? packetTitle({ ...part, name: b.name, letter: null, split_seq: 0 }, b.box_no) : b.name || own;
+  };
   const [pq, setPq] = useKept('boxes.pq', '');
   useEffect(() => { setAdding([]); setBlk([]); setMsg(''); setRules(null); setTo(null); setTab('stock'); setWhy(null); setSaid(''); setChoose(null); setPkIn([]); }, [box?.id]);
   if (moved) return null;
@@ -234,7 +245,7 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
         <button onClick={() => void printDoc(print === 'label' ? { name: `${isPkt(box) ? 'Packet' : 'Box'} label ${box.box_no}`, w: LABEL_MM.w, h: LABEL_MM.h, pages: '.label' } : { name: `${isPkt(box) ? 'Packet' : 'Box'} ${box.box_no}`, w: 210, h: 297, margin: 10 })} className="h-12 rounded-xl btn-liquid px-5 font-semibold">Print</button>
       </div>
       {print === 'label' && <p className="no-print mb-3 text-xs text-slate-500">Print dialog: paper 62 × 28.9 mm · margins None · scale 100%</p>}
-      {print === 'label' ? <LabelPaper><BoxLabel b={box} code={isPkt(box) ? pktTitle(box) : box.box_no} chocolate={codes[box.id]?.chocolate ?? null} /></LabelPaper> : <ContentsSheet b={box} packets={(boxes ?? []).filter((x) => x.in_box_id === box.id)} manifest={manifest} info={codes} />}
+      {print === 'label' ? <LabelPaper><BoxLabel b={box} code={isPkt(box) ? pktTitle(box) : box.box_no} chocolate={codes[box.id]?.chocolate ?? null} /></LabelPaper> : <ContentsSheet b={vaultBoxes.find((x) => x.id === box.id) ?? box} packets={vaultBoxes.filter((x) => x.in_box_id === box.id)} manifest={manifest} info={codes} />}
       {print === 'label' && isPkt(box) && <div className="mt-4"><ConfirmBox match={(l) => l.packet_id === box.id} /></div>}
     </main>);
 
@@ -317,8 +328,10 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
     local((bs) => bs.map((b) => (b.id === box.id ? { ...b, name: rules.name.trim() || null, purpose: rules.purpose, auto_fill: rules.auto } : b))); setRules(null);
   });
   const pw = weigh(box ? inPkt(box) : []);
-  const p = ruleOf(box); const kept = box && !isPkt(box) ? packetsOf(boxes ?? [], box.id) : []; const total = box ? boxTotals(box, kept) : null;
-  const lots = box && !isPkt(box) ? boxLots(box, kept, codes, (id) => { const c = chocOf(id); return c ? [c[4], c[5]] : null; }) : [];
+  const p = ruleOf(box); const shelf = box && vaultBoxes.find((x) => x.id === box.id); const kept = box && !isPkt(box) ? packetsOf(vaultBoxes, box.id) : []; const total = shelf ? boxTotals(shelf, kept) : null;
+  // packets of this box that are out now, wholly or in part: said below the box, never counted in it
+  const gone = box && !isPkt(box) ? packetsOf(boxes ?? [], box.id).flatMap((b) => { const o = outOf(b, away); return o ? [{ b, o }] : []; }) : [];
+  const lots = shelf && !isPkt(shelf) ? boxLots(shelf, kept, codes, (id) => { const c = chocOf(id); return c ? [c[4], c[5]] : null; }) : [];
 
   // ── packets, and the boxes for separated pieces: blocks and seeds ──
   const addBlocks = async (raw: string) => {
@@ -390,13 +403,18 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   </section>;
 
   const keptBox = store.find((x) => x.id === box?.in_box_id);
+  const out = box && isPkt(box) ? outOf(box, away) : null; const allOut = !!out && !out.rest; const sent = allOut ? out.sentCt : null;
+  const parts = box && isPkt(box) && !inPkt(box).length ? partsOf(boxes ?? [], box).filter((x) => inPkt(x).length) : [];
   if (box && isPkt(box)) return (
-    <Page back wide title={pktTitle(box)} sub={[box.location ?? 'Packet of pieces', box.name, pktTitle(box) !== box.box_no ? box.box_no : null].filter(Boolean).join(' · ')}>
+    <Page back wide title={pktTitle(box)} sub={[box.location ?? 'Packet of pieces', repeatsTitle(box.name, pktTitle(box)) || box.name === pktTitle(box) ? null : box.name, pktTitle(box) !== box.box_no ? box.box_no : null].filter(Boolean).join(' · ')}>
       {!named && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm font-medium text-amber-900">{noParam} is the part that was issued. This is {pktTitle(box)}, what stayed.</p>}
       <div className="grid grid-cols-3 gap-2 text-center" aria-label="Packet totals">
-        {([['Pieces', String(inPkt(box).length)], ['Total ct', ctNum(inPkt(box))], pw.missing && pw.ct != null ? ['Not weighed', String(pw.missing)] : ['Avg ct', pw.ct == null ? '—' : (pw.ct / inPkt(box).length).toFixed(2)]] as const).map(([k, v]) => (
+        {([['Pieces', String(inPkt(box).length)], sent != null ? ['Sent ct', sent.toFixed(2)] : ['Total ct', ctNum(inPkt(box))], sent != null ? ['On record ct', ctNum(inPkt(box))] : pw.missing && pw.ct != null ? ['Not weighed', String(pw.missing)] : ['Avg ct', pw.ct == null ? '—' : (pw.ct / inPkt(box).length).toFixed(2)]] as const).map(([k, v]) => (
           <div key={k} className="surface rounded-2xl p-2"><div className="text-xl font-bold tabular-nums">{v}</div><div className="text-xs text-slate-500">{k}</div></div>))}
       </div>
+      {out && <p role="status" aria-label="Out now" className="rounded-2xl bg-amber-50 p-3 text-sm font-medium text-amber-900">{outText(out)}{out.rest ? ` · ${out.rest} still in the packet` : ''}{sent != null ? '. Sent ct is the scale reading at issue.' : ''}</p>}
+      {parts.length > 0 && <section aria-label="Split into" className="surface rounded-2xl p-3 text-sm text-slate-900"><p className="text-slate-600">Empty: its pieces went on as</p>
+        {parts.map((x) => { const o = outOf(x, away); return <Link key={x.id} href={`/packet?id=${x.id}`} className="flex min-h-11 flex-wrap items-center gap-x-2 font-semibold underline">{pktTitle(x)}<span className="text-xs font-normal text-slate-500">{x.box_no}</span><span className="font-normal">{o && !o.rest ? outText(o) : `${inPkt(x).length} ${inPkt(x).length === 1 ? 'pc' : 'pcs'}`}</span></Link>; })}</section>}
       {/* Lab Office (owner 26-12-2026): straight from the packet to Issue to polish, every piece picked */}
       {inPkt(box).length > 0 && person && person.role !== 'polish' && mayAct(person.role, isOwner(person, boot), 'polish.work') && can('polish.work') && <Button big full href={`/polish?packet=${box.id}`}>Issue to polish</Button>}
       <div className="grid grid-cols-2 gap-2">
@@ -404,12 +422,12 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
         <Button kind="secondary" full onClick={() => router.push(home(box, '&print=list'))}>Print contents list</Button>
         {inPkt(box).length > 0 && <div className="col-span-2"><Button kind="secondary" full onClick={() => router.push(`/labels?pkt=${box.id}`)}>Print the {inPkt(box).length} {box.seeds?.length ? 'piece' : 'block'} labels</Button></div>}
       </div>
-      <section className="surface space-y-2 rounded-2xl p-3" aria-label="Kept in">
-        <div className="flex min-h-11 flex-wrap items-center gap-x-3"><span className="shrink-0 text-sm text-slate-600">Kept in</span>{keptBox ? <BoxMark b={keptBox} /> : <span className="font-semibold text-slate-700">{box.in_box_no ?? 'No box'}</span>}
-          {edit && admin && <button type="button" aria-expanded={to != null} className="ml-auto min-h-11 px-1 text-sm font-semibold text-slate-900 underline" onClick={() => setTo(to == null ? '' : null)}>{to == null ? (keptBox ? 'Move' : 'Put in a box') : 'Close'}</button>}</div>
-        {to != null && <><BoxPick boxes={store.filter((x) => x.id !== box.in_box_id && mayHold(x, { states: inPkt(box).map((i) => i.state) }))} value={to} none={box.in_box_id ? 'Keep it out of the boxes' : undefined} onChange={setTo} />
+      {!parts.length && <section className="surface space-y-2 rounded-2xl p-3" aria-label="Kept in">
+        <div className="flex min-h-11 flex-wrap items-center gap-x-3"><span className="shrink-0 text-sm text-slate-600">{allOut ? 'Out now, not in a box. Its place' : 'Kept in'}</span>{keptBox ? <BoxMark b={keptBox} /> : <span className="font-semibold text-slate-700">{box.in_box_no ?? 'No box'}</span>}
+          {edit && admin && !allOut && <button type="button" aria-expanded={to != null} className="ml-auto min-h-11 px-1 text-sm font-semibold text-slate-900 underline" onClick={() => setTo(to == null ? '' : null)}>{to == null ? (keptBox ? 'Move' : 'Put in a box') : 'Close'}</button>}</div>
+        {to != null && !allOut && <><BoxPick boxes={store.filter((x) => x.id !== box.in_box_id && mayHold(x, { states: inPkt(box).map((i) => i.state) }))} value={to} none={box.in_box_id ? 'Keep it out of the boxes' : undefined} onChange={setTo} />
           <Button full disabled={!to} onClick={() => place([{ type: 'packet', id: box.id }], to)}>Save · Admin PIN</Button></>}
-      </section>
+      </section>}
       <p className="rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-900">Plastic packet of separated blocks and seeds. A piece leaves the packet by itself when it is issued (laser, polish, owner) or its batch goes back into a machine.</p>
       {putForm}
       <PacketPieces key={box.id} box={box} onTake={edit && admin ? takeBlock : undefined} />
@@ -420,8 +438,8 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   const exportList = async (only: Box | null) => {
     if (typeof window === 'undefined') return;
     const x = await import('@/lib/boxExport');
-    const listOf = (b: Box) => boxLots(b, packetsOf(boxes ?? [], b.id), codes, (id) => { const c = chocOf(id); return c ? [c[4], c[5]] : null; });
-    const loosePk = loosePackets(boxes ?? []).filter((b) => inPkt(b).length);
+    const listOf = (b: Box) => boxLots(vaultBoxes.find((x) => x.id === b.id) ?? b, packetsOf(vaultBoxes, b.id), codes, (id) => { const c = chocOf(id); return c ? [c[4], c[5]] : null; });
+    const loosePk = loosePackets(boxes ?? []).map((b) => vaultBoxes.find((x) => x.id === b.id)!).filter((b) => inPkt(b).length);
     const lists = only ? [{ box: only, lots: listOf(only) }] : [...store.map((b) => ({ box: b as Box | null, lots: listOf(b) })),
       ...(loosePk.length ? [{ box: null, lots: boxLots({ id: 'no-box', box_no: '', name: null, location: null, note: null, items: [] }, loosePk, codes) }] : [])];
     await loadPeNames(lists.flatMap((l) => l.lots.flatMap((y) => [y.no, ...y.parts.map((i) => i.no)])));
@@ -431,7 +449,7 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   const checker = !!person && (person.role === 'admin' || isOwner(person, boot));
 
   if (box && checking && checker) return (<>
-    <PhysicalCheck key={box.id} box={box} boxes={boxes ?? []} lots={lots} codes={codes} store={store} by={person.name} canAct={edit && admin}
+    <PhysicalCheck key={box.id} box={shelf ?? box} boxes={vaultBoxes} lots={lots} codes={codes} store={store} by={person.name} canAct={edit && admin}
       onPlace={place} onTake={(i, done) => (i.type ? takeBlock(i, done) : take(i, done))} onLeave={() => router.replace(`/boxes?box=${box.id}`)}
       onSign={edit && admin ? (c, done) => person && askAdmin(`Sign the check of ${boxTitle(box)}`, async (id) => { await act('box.check', { check_id: uuid(), box_id: box.id, ...c, signed_by: id }, person.id); done(); }) : undefined} />
     {pinEl}
@@ -485,13 +503,16 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
       </section>}
       {piecesOnly(box) && putForm}
       <BoxContents key={box.id} find={sp.get('find')} byId={numberOf} boxId={box.id} lots={lots} pills={!piecesOnly(box)} onTake={edit && admin ? (i) => (i.type ? takeBlock(i) : take(i)) : undefined} notIn={notIn} onMove={edit && admin ? { boxes: store.filter((x) => x.id !== box.id), usual: box.role === 'hold_laser' ? 'laser' : null, go: place } : undefined} />
+      {gone.length > 0 && <section aria-label="Out of this box">
+        <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Out now, not in this box ({gone.length})</h2>
+        <List>{gone.map(({ b, o }) => <Row key={b.id} wrap href={`/packet?id=${b.id}`} title={pktTitle(b)} sub={`${outText(o)}${o.rest ? ` · ${o.rest} still here` : ''}`} />)}</List></section>}
       </>}
       {pinEl}
     </Page>);
 
-  const inNoBox = loosePackets(boxes ?? []), loose = inNoBox.filter((b) => inPkt(b).length), bare = inNoBox.length - loose.length;
+  const inNoBox = loosePackets(boxes ?? []), loose = inNoBox.map((b) => vaultBoxes.find((x) => x.id === b.id)!).filter((b) => inPkt(b).length), bare = inNoBox.filter((b) => !inPkt(b).length).length;
   // title = the self-decoding code; custody / job info (e.g. the name LJ/0043 · Paresh) on the line under it, never in the title
-  const pktRow = (b: Box) => { const k = store.find((x) => x.id === b.in_box_id); const rest = [b.location, b.name, pktTitle(b) !== b.box_no ? b.box_no : null].filter(Boolean).join(' · ');
+  const pktRow = (b: Box) => { const k = store.find((x) => x.id === b.in_box_id); const rest = [b.location, repeatsTitle(b.name, pktTitle(b)) ? null : b.name, pktTitle(b) !== b.box_no ? b.box_no : null].filter(Boolean).join(' · ');
     return <Row key={b.id} href={`/packet?id=${b.id}`} title={pktTitle(b)} sub={<>{`${inPkt(b).length} pcs · ${ctText(weigh(inPkt(b)))}`}{k && <span className="block"><BoxMark b={k} /></span>}{rest && <span className="block">{rest}</span>}</> as ReactNode} />; };
   return (
     <Page back title="Boxes & packets" sub="Where the chocolates and separated blocks are kept">
@@ -533,11 +554,11 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
       {boxes && boxes.filter((b) => !isPkt(b)).length === 0 && <Empty>No boxes yet.</Empty>}
       {/* one search over everything in the boxes, typed or scanned (28-12-2026); the packets themselves are listed inside their box (owner 25-12-2026) */}
       {boxes && boxes.length > 0 && <>
-        <FindInBoxes boxes={boxes} codes={codes} value={pq} onChange={setPq} byId={numberOf} />
+        <FindInBoxes boxes={boxes} away={away} codes={codes} value={pq} onChange={setPq} byId={numberOf} />
         {store.length > 0 && <Button kind="secondary" full onClick={() => void exportList(null)}>Export all boxes</Button>}
       </>}
       {store.length > 0 && <List>{store.map((b) => (
-        <Row key={b.id} wrap edge={b.role ? ROLE_COLOR[b.role].strip : undefined} href={`/boxes?box=${b.id}`} title={<BoxMark b={b} />} sub={<><span className="block font-medium text-slate-800">{totalsText(b, boxTotals(b, packetsOf(boxes ?? [], b.id)))}</span>
+        <Row key={b.id} wrap edge={b.role ? ROLE_COLOR[b.role].strip : undefined} href={`/boxes?box=${b.id}`} title={<BoxMark b={b} />} sub={<><span className="block font-medium text-slate-800">{totalsText(b, boxTotals(vaultBoxes.find((x) => x.id === b.id) ?? b, packetsOf(vaultBoxes, b.id)))}</span>
           {[b.role ? ruleOf(b).rule : ruleOf(b).label, b.auto_fill && !piecesOnly(b) ? 'fills by itself' : null, b.location].filter(Boolean).join(' · ')}{b.last_check && <span data-last-check className={`block ${lastCheckText(b.last_check).tone}`}>{lastCheckText(b.last_check).text}</span>}</>} />))}</List>}
       {/* only packets that lie in no box: the others are in their box's list */}
       {pq.trim().length < 2 && loose.length > 0 && <section aria-label="Packets in no box">

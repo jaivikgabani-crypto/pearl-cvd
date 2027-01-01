@@ -52,7 +52,9 @@ export default function DailySheet() {
       ht: hs.length ? hs.reduce((a, h) => a + h, 0) / hs.length : null, moly: b ? molyLine(b.molies, b.moly_stacking_text) : null,
       power: power[code] ?? (fill && c && pw != null ? String(Math.round(pw)) : ''), remark: remark[code] ?? (fill ? defectText(m) : '') };
   });
-  const count = (s: St) => rows.filter((r) => r.st === s).length;
+  // a shut-down run is not running, as on the board (machineStatus, audit P1-6): counted on its own
+  const shut = rows.filter((r) => r.shut).length;
+  const count = (s: St) => rows.filter((r) => r.st === s && !r.shut).length;
   const cell = 'border border-[#000] px-[1.2mm] align-middle';
   const field = 'w-full bg-transparent outline-none focus:bg-slate-500/10 print:p-0';
   return (
@@ -73,7 +75,7 @@ export default function DailySheet() {
         <div className="mb-[1.5mm] flex items-end justify-between gap-2 border-b-[0.5mm] border-[#000] pb-[1mm]">
           <div><div className="text-[14pt] font-black leading-tight">Pearl CVD · Daily Running Sheet</div>
             <div className="text-[9pt]">{nowText(now)}</div></div>
-          <div className="text-right text-[9pt] font-bold">Running {count('Running')} · Startup/Prep {count('Startup')} · Idle {count('Idle')} · Down {count('Down')}</div>
+          <div className="text-right text-[9pt] font-bold">Running {count('Running')} · {shut ? `Shut down ${shut} · ` : ''}Startup/Prep {count('Startup')} · Idle {count('Idle')} · Down {count('Down')}</div>
         </div>
         <table className="w-full table-fixed border-collapse text-[7.6pt] leading-tight">
           <colgroup><col className="w-[9mm]" /><col className="w-[16mm]" /><col className="w-[17mm]" /><col className="w-[7mm]" /><col className="w-[12mm]" /><col className="w-[7mm]" />

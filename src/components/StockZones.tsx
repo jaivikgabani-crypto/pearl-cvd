@@ -10,6 +10,7 @@ import BoxMark from '@/components/boxes/BoxMark';
 import { Loading } from '@/components/ui';
 import { useAnswer, useReload } from '@/lib/answer';
 import { boxTitle, byRole, ROLE_COLOR } from '@/lib/boxRole';
+import { inVault } from '@/lib/boxAway';
 import { type Box, boxTotals, isPkt, packetsOf } from '@/lib/boxView';
 import { ctText } from '@/lib/facts';
 import type { CardKind } from '@/lib/lotCard';
@@ -40,7 +41,8 @@ export default function StockZones({ data, err: zErr, running, boxes, mayOpenBox
   const [open, setOpen] = useState<number | null>(null); const [sub, setSub] = useState<string | null>(null);
   const { data: inZone, err } = useAnswer<{ items: Item[] }>(open == null ? null : `zone_items:${open}`, () => supabase().rpc('stock_zones', { p_zone: open }), false); const items = inZone?.items ?? null;
   const zones = data?.zones ?? null; const z = zones?.find((x) => x.zone === open); const list = (items ?? []).filter((x) => !sub || x.sub === sub);
-  const vault = (boxes ?? []).filter((b) => !isPkt(b) && b.role).sort(byRole).map((b) => ({ b, t: boxTotals(b, packetsOf(boxes ?? [], b.id)) })); const boxed = vault.reduce((s, x) => s + Number(x.t.ct.ct ?? 0), 0);
+  const shelf = inVault(boxes ?? []);   // pieces at the laser or polish are not in a box
+  const vault = shelf.filter((b) => !isPkt(b) && b.role).sort(byRole).map((b) => ({ b, t: boxTotals(b, packetsOf(shelf, b.id)) })); const boxed = vault.reduce((s, x) => s + Number(x.t.ct.ct ?? 0), 0);
   const show = (zone: number, only: string | null) => { if (open === zone && sub === only) { setOpen(null); return; } setSub(only); setOpen(zone); };
   const part = (name: string) => zones?.[0]?.subs.find((s) => s.sub === name) ?? { pcs: 0, ct: 0, ch: 0 };
   const total = (zones ?? []).reduce((t, x) => ({ ct: t.ct + Number(x.ct), pcs: t.pcs + x.pcs, ch: t.ch + (x.ch ?? 0) }), { ct: 0, pcs: 0, ch: 0 });

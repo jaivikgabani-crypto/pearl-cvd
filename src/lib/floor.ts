@@ -80,7 +80,7 @@ export interface Floor { server_time: string; machines: Machine[]; /** batches n
 /** origin (seeds only): set when the seed came from the lab — sliced or seed removed (owner 06-12-2026); purchased seeds have none */
 export type PieceRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, origin?: string | null,
   /** the batch it grew in (0123): machine code + run name, both may be null */ machine?: string | null, run?: string | null, /** colour code (0166) */ colour?: string | null];
-export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[]; /** finished blocks (batch ended, not issued): may go to the laser, e.g. to be cut (owner 09-12-2026) */ finished?: PieceRow[] }
+export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[]; /** REJECT because they came out of a trial run (0209) */ trial_reject?: string[]; /** finished blocks (batch ended, not issued): may go to the laser, e.g. to be cut (owner 09-12-2026) */ finished?: PieceRow[] }
 
 /** What a batch weighs before its first cycle: the total entered when it was made, else the sum of its pieces; null = not known (server: batch_weight_now, 0160). */
 export const loadedWeight = (b: Pick<Batch, 'weight_now' | 'total_weight' | 'cells'>): number | null =>
@@ -303,7 +303,7 @@ export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pie
   for (const it of items) if (it.kind === 'batch.next') for (const c of (it.payload as { add?: { piece_id: string }[] }).add ?? []) used.add(c.piece_id);
   for (const it of items) if (it.kind === 'laser.issue') for (const c of (it.payload as { pieces?: { piece_id: string }[] }).pieces ?? []) used.add(c.piece_id);   // at the laser (seeds for repair)
   for (const it of items) if (it.kind === 'polish.issue') for (const c of (it.payload as { pieces?: { piece_id: string }[] }).pieces ?? []) used.add(c.piece_id);   // at polish
-  return { seeds: pieces.seeds.filter((r) => !used.has(r[0])), blocks: pieces.blocks.filter((r) => !used.has(r[0])), finished: (pieces.finished ?? []).filter((r) => !used.has(r[0])) };
+  return { ...pieces, seeds: pieces.seeds.filter((r) => !used.has(r[0])), blocks: pieces.blocks.filter((r) => !used.has(r[0])), finished: (pieces.finished ?? []).filter((r) => !used.has(r[0])) };
 }
 
 // the list of every seed / block in stock is big (thousands of rows): fetched after a save (force) or when older than 3 minutes,
