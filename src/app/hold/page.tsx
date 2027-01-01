@@ -8,6 +8,7 @@ import { PeCode } from '@/components/PeCode';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
+import TrialRejects from '@/components/boxes/TrialRejects';
 import { Button, Card, Empty, Page, Pill, Sheet } from '@/components/ui';
 import { useAdminPin } from '@/components/AdminPin';
 import { useReload } from '@/lib/answer';
@@ -63,7 +64,7 @@ export default function HoldPage() {
     setErr(null); const b = floor?.batches?.find((x) => x.id === h.batch_id) ?? floor?.machines.find((m) => m.batch?.id === h.batch_id)?.batch ?? null;
     if (b) { const { data, error } = await supabase().from('batch_cells').select('row, col, x_mm').eq('id', h.cell_id).maybeSingle();
       if (error || !data) return setErr('The place of this piece could not be read. Check the connection and tap again.');
-      if ((b.layout?.rows?.length && data.x_mm == null) || b.cells.some((c) => c.row === data.row && c.col === data.col)) { setRows(null); setPhotos([]); setDia(''); setPack({ h, b }); return; } }
+      if ((b.layout?.rows?.length && data.x_mm == null) || (b.cells ?? []).some((c) => c.row === data.row && c.col === data.col)) { setRows(null); setPhotos([]); setDia(''); setPack({ h, b }); return; } }
     send(h, 'batch');
   };
   const may = !!person && can('hold.manage');
@@ -121,8 +122,8 @@ export default function HoldPage() {
               <Button kind="secondary" onClick={() => setMore(h)} ariaLabel={`More for ${peShown(h.piece_no).code}`} className={h.batch_waiting ? 'shrink-0' : 'flex-1'}>More ⋯</Button>
             </div>
           </>}
-          {pack?.h.cell_id === h.cell_id && (() => { const { b } = pack; const list = [...b.cells, { id: h.cell_id, cell_no: h.cell_no, piece_type: h.piece_type, row: 0, col: 0, start_height: h.height }].sort((x, y) => x.cell_no - y.cell_no);
-            const size = Number(b.layout?.size) || Number(b.seed_size) || 0, D = Number(b.holder_size) || Math.round(Number(dia)) || 0; const was = b.cells.length ? rowsOf(b.cells) : []; const packed = rows && !rowsProblem(rows, list.length, size, D) ? packRows(list, rows, size) : null;
+          {pack?.h.cell_id === h.cell_id && (() => { const { b } = pack; const list = [...(b.cells ?? []), { id: h.cell_id, cell_no: h.cell_no, piece_type: h.piece_type, row: 0, col: 0, start_height: h.height }].sort((x, y) => x.cell_no - y.cell_no);
+            const size = Number(b.layout?.size) || Number(b.seed_size) || 0, D = Number(b.holder_size) || Math.round(Number(dia)) || 0; const was = (b.cells ?? []).length ? rowsOf(b.cells) : []; const packed = rows && !rowsProblem(rows, list.length, size, D) ? packRows(list, rows, size) : null;
             return <div className="space-y-3 rounded-2xl bg-slate-500/5 p-2" aria-label="New rows">
               <PhotoInput label="Plotting photo with the piece back (optional)" kind="plotting" value={photos} onChange={setPhotos} />
               {!b.holder_size && <Num label="Holder Ø" unit="mm" value={dia} onChange={setDia} />}
@@ -143,6 +144,7 @@ export default function HoldPage() {
   return (
     <Page back title="Hold pieces" sub={list ? `${list.length} piece${list.length === 1 ? '' : 's'} on hold` : 'Loading…'}>
       <p className="text-sm text-slate-600">Pieces taken out of a batch: defect, or height not suited. Every held piece is either OK or REJECT: OK goes in the OK Box, REJECT in the Rejection Box.</p>
+      <TrialRejects />
       <Link href="/hold/custody" className="flex min-h-11 items-center text-sm font-semibold underline">Handovers from the floor: verify ›</Link>
       {err && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{err}</p>}
       {list && !list.length && <Empty>No piece on hold.</Empty>}

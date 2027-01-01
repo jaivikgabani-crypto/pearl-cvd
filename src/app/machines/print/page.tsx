@@ -44,7 +44,7 @@ export default function DailySheet() {
   if (!allowed) return <main className="mx-auto max-w-3xl p-4"><Empty>The daily sheet is for Admin and Owner.</Empty></main>;
   const rows = CODES.map((code) => {
     const m = by.get(code); const st = sheetStatus(m); const c = m?.state === 'operational' ? m.cycle : null; const b = m && m.state !== 'down' ? m.batch : null;
-    const hs = c && b ? b.cells.map((x) => Number(c.start_heights?.[String(x.cell_no)] ?? x.start_height)).filter((h) => h > 0) : [];
+    const hs = c && b ? (b.cells ?? []).map((x) => Number(c.start_heights?.[String(x.cell_no)] ?? x.start_height)).filter((h) => h > 0) : [];
     const pw = num(m?.last_reading?.power);
     const full = batchTag(b, code)?.run ?? c?.run_no ?? null; const run = full && [nowOn(code, full) && originMachine(code, full), runCode(full)].filter(Boolean).join('-');   // the row is the machine; one that started elsewhere says so: PE26-OCT01 (owner 27-12-2026)
     return { code, m, st, shut: !!c?.shutdown_at, recipe: b?.recipe ?? null, run, cycleNo: c?.cycle_no ?? null,

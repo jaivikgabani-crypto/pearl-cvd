@@ -148,9 +148,9 @@ function LoadForm({ m, floor, pieces: all, done, pick, cont }: LoadProps) {
   const [asNew, setAsNew] = useDraftState(DK, 'as_new', false); const [hold, setHold] = useDraftState<Record<string, string>>(DK, 'hold', {}); const [own, setOwn] = useDraftState<Record<string, string>>(DK, 'own_ct', {}); const [vers, setVers] = useDraftState<Record<string, number>>(DK, 'vers', {});
   const top = majority([...overflow, ...placed].map((c) => c.piece_id), parents); const plan = planOf(top, live, asNew);
   const next = plan.kind === 'next' ? plan.batch : null; const after = plan.kind === 'after' ? plan.m : null;
-  const inNext = useMemo(() => new Set(next?.cells.map((c) => c.piece_id!) ?? []), [next]);
-  const added = next ? placed.filter((c) => !inNext.has(c.piece_id)) : []; const left = next ? next.cells.filter((c) => !usedIds.has(c.piece_id!)) : [];
-  const liveOf = useMemo(() => new Map(live.flatMap((b) => b.cells.map((c) => [c.piece_id!, b] as const))), [live]);
+  const inNext = useMemo(() => new Set((next?.cells ?? []).map((c) => c.piece_id!) ?? []), [next]);
+  const added = next ? placed.filter((c) => !inNext.has(c.piece_id)) : []; const left = next ? (next.cells ?? []).filter((c) => !usedIds.has(c.piece_id!)) : [];
+  const liveOf = useMemo(() => new Map(live.flatMap((b) => (b.cells ?? []).map((c) => [c.piece_id!, b] as const))), [live]);
   // tapping one empty place offers stock, polished batches and the batches already on the holder: never a joined chocolate's piece alone
   const pickable = useMemo(() => {
     if (!pieces || !live.length) return pieces; const polished = new Set(flowCards(floor).filter((c) => c.stage === 'polished').map((c) => c.batch.id)); const on = new Set(cells.map((c) => liveOf.get(c.piece_id)?.id));
@@ -213,7 +213,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
     const rows = cellRows(b); const size = Number(b.layout?.size) || Number(b.seed_size) || ss; const d = Number(b.holder_size) || D;
     setErr(null); setNote(null); if (d > 0) setHolderSize(String(d));
     // the places it has: saved ones, else the old square grid's (never packed anew just because it was picked)
-    const at0 = b.layout?.rows && b.cells.every((c) => c.x != null && c.y != null) ? b.cells : placeCells(b.cells, b).cells;
+    const at0 = b.layout?.rows && (b.cells ?? []).every((c) => c.x != null && c.y != null) ? (b.cells ?? []) : placeCells(b.cells ?? [], b).cells;
     setUndo({ layout, cells }); setByHand(true); setSizeTyped(true); setSeedSize(String(size)); setRowsSet(b.layout?.rows ?? rowsOf(at0)); setOff(b.layout?.off ?? []);
     setCells(at0.map((c, i) => ({ ...cellOf(c as FullCell), piece_id: c.piece_id!, x: c.x ?? 0, y: c.y ?? 0, start_length: rows[i].row[4], start_width: rows[i].row[5], start_height: rows[i].row[6] })));
     return true;
@@ -428,7 +428,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
         <label className="block text-sm font-medium">Recipe
           <select className={`${input} mt-1`} value={recipe} onChange={(e) => setRecipe(e.target.value)}>{floor.recipes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
         <label className="flex min-h-11 items-center gap-3 text-sm font-medium"><input type="checkbox" className="h-5 w-5 shrink-0" checked={trial || rejects.length > 0} disabled={rejects.length > 0} onChange={(e) => setTrial(e.target.checked)} aria-label="Trial run" />
-          <span>Trial run <span className="font-normal text-slate-500">(adds TR · kept out of production stats)</span></span></label>
+          <span>Trial run <span className="font-normal text-slate-500">(adds TR · pieces come back as REJECT)</span></span></label>
         {rejects.length > 0 && <p role="note" className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{TRIAL_FROM_REJECT} · piece{rejects.length === 1 ? '' : 's'} {rejects.map((c) => c.cell_no).join(', ')}</p>}
         {identCode && identRun.trim() && <p className="text-sm font-semibold tabular-nums" aria-label="Batch code">{batchCode(identCode, identRun, { mixed: origin.mixed, trial: trial || rejects.length > 0 })}</p>}
         {!after && <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-500/5 p-3" aria-label="Earlier cycles"><p className="min-w-0 text-sm">{history.length ? <><b>Goes on from</b> {history.map((h) => <span key={h.batch_id} className="mr-1 inline-block"><PeCode no={h.batch_no} hint={{ kind: 'batch', machine: h.machine, run: h.run }} serial={false} /> {cyclesText(Array.from({ length: h.hi - h.lo + 1 }, (_, i) => h.lo + i))}</span>)}<span className="block text-slate-600">The first cycle here is cycle {Math.max(...history.map((h) => h.hi)) + 1}.</span></>

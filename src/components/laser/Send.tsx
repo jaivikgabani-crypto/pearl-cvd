@@ -67,7 +67,7 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
     if (changed && (f.total.blocks || f.total.seeds)) setReweigh(true); put(changed ? { some: next, total: {} } : { some: next }); };
   const whole = !!choc && isWhole(job, f); const j = whole ? wholeJob(job) : job;
   const prev = batch?.now_heights ?? batch?.last_cycle?.final_heights ?? {};
-  const cells = (batch?.cells.length ? batch.cells : choc?.cells ?? []).map(({ cell_no: n }) => { const c = choc?.cells?.find((x) => x.cell_no === n); return { cell_no: n, before: Number(prev[String(n)] ?? c?.height ?? 0) || null, seed: c?.seed_on !== false }; });
+  const cells = (batch?.cells?.length ? batch.cells : choc?.cells ?? []).map(({ cell_no: n }) => { const c = choc?.cells?.find((x) => x.cell_no === n); return { cell_no: n, before: Number(prev[String(n)] ?? c?.height ?? 0) || null, seed: c?.seed_on !== false }; });
   const list = whole ? wholeLot(choc!) : choc ? lotOfCells(cells) : lotOfInputs(pieces, job.inputs);
   const now = nowIn(f, list); const lines = outLines(j, f, list); const held = heldOf(f, list);
   const kinds = (['blocks', 'seeds'] as const).filter((k) => lines.some((l) => l.kind === k)); const faced = !!batch?.last_cycle?.chocolate?.faced;

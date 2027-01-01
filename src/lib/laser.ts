@@ -153,7 +153,7 @@ export function parsePasted(text: string): { weight: string; length: string; wid
 }
 /** batches whose cycle ended in loose pieces in the last 30 days and that have not been to the laser or polish since: part of "Hold for laser" */
 export const looseResults = (batches: Batch[], now: number) => batches.filter((b) => b.cycles_done > 0 && !b.last_cycle?.is_final && b.last_cycle?.output === 'pieces' && (b.route?.at ?? 'lab') === 'lab' && !b.route?.steps.length
-  && now - Date.parse(b.last_cycle.end_at) < 30 * 86_400_000 && b.cells.some((c) => c.piece_type === 'block' && c.piece_id)).sort((x, y) => y.last_cycle!.end_at.localeCompare(x.last_cycle!.end_at));
+  && now - Date.parse(b.last_cycle.end_at) < 30 * 86_400_000 && (b.cells ?? []).some((c) => c.piece_type === 'block' && c.piece_id)).sort((x, y) => y.last_cycle!.end_at.localeCompare(x.last_cycle!.end_at));
 /** what is in a lot, with the pieces inside a chocolate (owner 23-12-2026): "1 choc (32 pcs)" · "3 pcs" · "1 choc (32 pcs) + 2 pcs" */
 export function piecesText(list: { piece_type?: string; type?: string; cells?: unknown[] | null; inside?: number | null }[]): string {
   const choc = list.filter((x) => (x.piece_type ?? x.type) === 'chocolate'), rest = list.length - choc.length; const pc = (n: number) => `${n} ${n === 1 ? 'pc' : 'pcs'}`;

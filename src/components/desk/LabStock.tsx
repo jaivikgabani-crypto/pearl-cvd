@@ -92,7 +92,7 @@ function Cockpit() {
   const heldRan = new Map([...(custody?.free ?? []), ...(custody?.handovers ?? []).flatMap((h) => h.pieces)].map((p) => [p.cell_id, p.ran]));
   const lotName = (l: WaitLot) => {
     const hint: PeHint = lotHint(l); const own = () => { const r = l.machine || l.run ? { machine: l.machine, first_machine: originMachine(l.machine, l.run), run: l.run, cycle: null } : null; return lotRun([{ ran: r }]) ?? codeOr(l.no, hint); };
-    if (l.kind === 'held' && l.cells?.length && l.cells.every((c) => heldRan.get(c))) return lotRun(l.cells.map((c) => ({ ran: heldRan.get(c)! }))) ?? own();
+    if (l.kind === 'held' && l.cells?.length && (l.cells ?? []).every((c) => heldRan.get(c))) return lotRun((l.cells ?? []).map((c) => ({ ran: heldRan.get(c)! }))) ?? own();
     if (l.kind === 'packet') return packetRun(l.id, inPkt(pkt(l.id) ?? { items: [] } as unknown as Box)) ?? own();
     const i = name(l.no, hint).info; return lotRun([{ ran: ranOf(i) }]) ?? own();
   };

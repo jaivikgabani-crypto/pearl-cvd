@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Batch, Floor, Machine } from '../src/lib/floor';
 import { batchStats, cardNote, flowCards, pieceKind, shortStep, stageOf, waitText } from '../src/lib/flow';
-import { project } from '../src/lib/floor';
+import { normFloor, project } from '../src/lib/floor';
 import { canSendToPolish, needsSeparating } from '../src/lib/polish';
 import type { OutboxItem } from '../src/lib/db';
 
@@ -80,5 +80,24 @@ describe('batch card (owner 24-12-2026)', () => {
     const [c] = flowCards(floor([], [batch({ ident_machine: 'PE01', ident_run: 'DEC01-26' })])); expect(cardNote(c)).toContain('CH_1002'); expect(cardNote(c)).not.toMatch(/After cycle|3\.00 ct/);
     expect(shortStep(c.action!.label)).toBe('To laser'); expect(shortStep('Start cycle 2 →')).toBe('Start'); expect(shortStep('Checklist 3/8 →')).toBe('Checklist'); expect(shortStep('At polish: open →')).toBe('Open');
     expect(pieceKind(batch())).toBe('Seeds'); expect(pieceKind(batch({ cells: [] }))).toBeNull();
+  });
+});
+
+// PEARL-CVD-V (01-01-2027): an issued polish job with no piece rows gives route.polish_job.cells = null from the server
+describe('cells: null never crashes', () => {
+  const polishing = () => batch({ route: { after_cycle: 1, at: 'polish', steps: [step('polish', null)], polish_job: { id: 'pj1', sides: 2, issued_at: '2026-12-05T00:00:00Z', to: 'Pinal', cells: null as never } } });
+  it('flowCards: the polish job has no cell list → the batch\'s own count', () => {
+    const [c] = flowCards(floor([], [polishing()]));
+    expect(c.stage).toBe('polish'); expect(c.sub).toBe('3 pcs · with Pinal');
+  });
+  it('the batch itself has no cell list either (not normalised) → cards, stats and the queued projection still work', () => {
+    const f = floor([], [{ ...polishing(), cells: null as never }]);
+    expect(flowCards(f)[0].sub).toBe('0 pcs · with Pinal');
+    expect(batchStats(flowCards(f)[0])[0]).toEqual({ label: 'Pieces', value: '3' }); expect(pieceKind(f.batches![0])).toBeNull();   // falls back to total_pieces
+    expect(() => project(f, [])).not.toThrow();
+  });
+  it('normFloor makes both lists []', () => {
+    const n = normFloor(floor([], [{ ...polishing(), cells: null as never }]));
+    expect(n.batches![0].cells).toEqual([]); expect(n.batches![0].route!.polish_job!.cells).toEqual([]);
   });
 });

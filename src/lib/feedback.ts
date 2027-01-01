@@ -15,11 +15,14 @@ function audio(): AudioContext | null {
   } catch { return null; }
 }
 
+/** start the audio; an iPhone that cannot (in a call, audio busy) refuses: stay quiet, sound is optional (Sentry PEARL-CVD-K) */
+const wake = (a: AudioContext) => { a.resume().catch(() => {}); };
+
 // iPhone: create/resume the audio on the first touch so later beeps (from the camera loop, no tap) are allowed
 if (typeof window !== 'undefined') {
   const unlock = () => {
     const a = audio(); if (!a) return;
-    void a.resume(); const b = a.createBuffer(1, 1, 22050); const s = a.createBufferSource(); s.buffer = b; s.connect(a.destination); s.start(0);
+    wake(a); const b = a.createBuffer(1, 1, 22050); const s = a.createBufferSource(); s.buffer = b; s.connect(a.destination); s.start(0);
     if (a.state === 'running') { window.removeEventListener('touchend', unlock, true); window.removeEventListener('pointerup', unlock, true); }
   };
   window.addEventListener('touchend', unlock, true); window.addEventListener('pointerup', unlock, true);
@@ -28,7 +31,7 @@ if (typeof window !== 'undefined') {
 function beep(ok: boolean) {
   const a = audio(); if (!a) return;
   try {
-    void a.resume();
+    wake(a);
     const tones = ok ? [[1800, 0]] : [[600, 0], [600, 0.16]];
     for (const [hz, at] of tones) {
       const o = a.createOscillator(), g = a.createGain(); o.frequency.value = hz; o.type = 'square';

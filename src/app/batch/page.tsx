@@ -249,7 +249,7 @@ function NextStep({ b, m, wait, card, waitH, free, id, can, laserJob }: { b: Bat
     if (r?.at === 'lab' && !r.acid && pieces && polishBack && !lc?.is_final && can('polish.work')) acts.push({ label: 'Polish again', href: `/polish?batch=${wait.id}` });
     // short cycle: the loose blocks can go to the laser too (optional, owner 06-12-2026); they come back to this batch
     // separated pieces can go to the laser again (side DLC, facing…) after a first laser trip (owner 09-12-2026: "not able to issue to laser")
-    if (pieces && r?.at === 'lab' && !r.acid && !lc?.is_final && wait.cells.some((c) => c.piece_type === 'block' && c.piece_id) && can('laser.issue'))
+    if (pieces && r?.at === 'lab' && !r.acid && !lc?.is_final && (wait.cells ?? []).some((c) => c.piece_type === 'block' && c.piece_id) && can('laser.issue'))
       acts.push({ label: laserBack ? 'Send pieces to laser again' : 'Send pieces to laser (optional)', href: `/laser?pieces=${wait.id}` });
     if (lc?.is_final && (can('final.record') || can('owner.issue'))) acts.push({ label: 'Final details · issue', href: '/final' });
   }
