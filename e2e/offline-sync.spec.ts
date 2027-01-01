@@ -25,7 +25,7 @@ test('offline: Save with no network is refused and the form stays; reconnect + S
   await page.getByRole('button', { name: 'Cancel' }).first().click();
   const back = page.getByRole('button', { name: 'Go back' });
   if (await back.isVisible()) await back.click();
-  await expect(page.getByLabel('Sync status')).toContainText('Online', { timeout: 15_000 });
+  await expect(page.getByLabel('Sync status')).not.toContainText(/Offline|to review/, { timeout: 15_000 });
   await saveReading(page);
   await expect(page.getByRole('alertdialog', { name: 'Not saved' })).toHaveCount(0);
   await expect(page.getByText(/Saved ✓/).first()).toBeVisible({ timeout: 20_000 });

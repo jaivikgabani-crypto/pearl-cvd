@@ -19,7 +19,9 @@ export function Field({ label, unit, error, className = '', ...input }: FieldPro
 /** a number: decimal keys, a comma reads as a point, Enter goes to the next box */
 export function NumField({ onChange, onEnter, ...props }: Omit<FieldProps, 'onChange' | 'value'> & { value: string; onChange: (v: string) => void; onEnter?: () => void }) {
   const nk = useNumKeys();
-  return <Field {...props} {...nk} enterKeyHint={onEnter ? 'next' : undefined}
+  // "1.2.3" or "4-5" is said on the box; half-typed ("-", "4.") is not
+  const bad = !['', '-', '.', '-.'].includes(props.value) && Number.isNaN(Number(props.value));
+  return <Field {...props} error={props.error ?? (bad ? 'Not a number' : null)} {...nk} enterKeyHint={onEnter ? 'next' : undefined}
     onChange={(e) => onChange(e.target.value.replace(',', '.').replace(/[^0-9.\-]/g, ''))}
     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (onEnter) onEnter(); else focusNextField(e.currentTarget); } }} />;
 }

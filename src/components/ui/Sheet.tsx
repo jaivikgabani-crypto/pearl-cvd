@@ -2,6 +2,7 @@
 // The one sheet / dialog of the app (Pearl UI v1, docs/design-system.md), layer L3. It lives in the visible part of the screen, so the
 // keyboard never covers it (owner 23-12-2026): title on top, the middle scrolls (focus.ts brings the box being filled into view), buttons pinned below.
 import { type PointerEvent, type ReactNode, useRef } from 'react';
+import { useSheetKeys } from '@/lib/sheetKeys';
 
 const PLACE = {
   /** a form or a list: from the bottom on a phone, in the middle on a computer */ bottom: 'items-end sm:items-center',
@@ -27,10 +28,11 @@ export default function Sheet({ label, title, sub, close, onScrim, action, foote
     const far = dismissDrag(d.dy, e.timeStamp - d.t, panel.current?.offsetHeight ?? 0);
     move(0, true); if (far) out?.();
   };
+  useSheetKeys(panel, out, role !== 'group');
   const grip = place === 'bottom' && !!out;
   return (
     <div className={`kb-sheet ui-scrim fixed inset-x-0 flex animate-[fadein_.2s_ease-out] justify-center print:hidden ${z} ${PLACE[place]}`} onClick={(e) => { e.stopPropagation(); out?.(); }}>
-      <div ref={panel} role={role} aria-modal={role === 'group' ? undefined : true} aria-label={label} aria-live={live} onClick={(e) => e.stopPropagation()}
+      <div ref={panel} tabIndex={-1} role={role} aria-modal={role === 'group' ? undefined : true} aria-label={label} aria-live={live} onClick={(e) => e.stopPropagation()}
         className={`ui-sheet flex max-h-[96%] w-full flex-col ${tall ? 'h-[min(94%,780px)]' : ''} ${width} ${place === 'bottom' ? 'sheet-up rounded-t-3xl sm:rounded-3xl' : 'sheet-pop rounded-3xl'}`}>
         {place === 'bottom' && <span aria-hidden data-grip={grip || undefined} {...(grip ? { onPointerDown: down, onPointerMove: follow, onPointerUp: up, onPointerCancel: () => { drag.current = null; move(0, true); } } : {})}
           className={`flex h-5 shrink-0 items-center justify-center sm:hidden ${grip ? 'ui-grab' : ''}`}><span className="ui-grip h-1 w-10 rounded-full" /></span>}

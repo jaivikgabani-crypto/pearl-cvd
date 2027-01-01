@@ -10,7 +10,7 @@ import PhotoView from '@/components/PhotoView';
 import { SHIFT_HOURS } from '@/lib/shift';
 import { isResult, photoCaption } from '@/lib/thumbs';
 import { fmtN } from '@/lib/runInsight';
-import { byShiftGroup, type Delta, type DefectChip, type EType, type FeedEntry, type FeedFilter, filtered, FILTERS, metricText, shiftOf, shotName } from '@/lib/runFeed';
+import { byShiftGroup, type Delta, type DefectChip, type EType, type FeedEntry, type FeedFilter, filtered, FILTERS, indexShot, metricText, shiftOf, shotName } from '@/lib/runFeed';
 import type { Photo } from '@/lib/runData';
 import type { PhotoInfo } from '@/lib/photoInfo';
 
@@ -97,7 +97,14 @@ function Photos({ e, urls, full, code, infoOf }: { e: Entry } & Pics) {
   const gallery = have.map((s) => ({ src: urls[s.p.storage_path], full: full[s.p.storage_path], path: s.p.storage_path, alt: altOf(s), info: infoOf(e, s.p) }));
   return <div className={`grid gap-1.5 ${shots.length === 4 ? 'grid-cols-4' : 'grid-cols-3 sm:grid-cols-4'}`} data-photo-group>{shots.map((s) => (
     <figure key={s.p.id} className="min-w-0"><PhotoView src={urls[s.p.storage_path]} full={full[s.p.storage_path]} path={s.p.storage_path} lazy alt={altOf(s)} info={infoOf(e, s.p)} gallery={gallery} startIndex={have.indexOf(s)} className="block aspect-square w-full" />
-      <figcaption className="truncate text-center text-[11px] text-slate-600">{s.name}</figcaption></figure>))}</div>;
+      {!indexShot(s.name) && <figcaption className="truncate text-center text-[11px] text-slate-600">{s.name}</figcaption>}</figure>))}</div>;
+}
+
+/** everything typed in the reading, the ones that moved since the reading before marked. A locked Owner's readings come without gases already */
+function Params({ e, label, unit }: { e: Entry; label: LabelOf; unit: LabelOf }) {
+  const moved = new Set([...e.changes, ...(e.crossed ?? [])].map((c) => c.k)); for (const m of e.metrics ?? []) if (m.d !== null) moved.add(m.k);
+  return <ul aria-label="All values" className="flex flex-wrap gap-1">{e.params!.map((p) => <li key={p.k} data-changed={moved.has(p.k) ? '' : undefined}
+    className={`rounded px-1.5 py-0.5 text-xs tabular-nums ${moved.has(p.k) ? 'bg-amber-400/15 font-semibold text-amber-900' : 'bg-slate-500/10 text-slate-700'}`}>{label(p.k)} {fmtN(p.v)}{unit(p.k) ? ` ${unit(p.k)}` : ''}</li>)}</ul>;
 }
 
 /** a reading's word about itself */
@@ -121,6 +128,7 @@ export function EntryCard({ e, label, unit, open, dated, ...pics }: { e: Entry; 
         {e.recipes?.map((r) => <RecipeBadge key={r} name={r} />)}
         {!reading && <span className="tabular-nums">{dated ? `${dayOf(e.at)} · ` : ''}{clock(e.at)}{e.by ? ` · ${e.by}` : ''}</span>}</p>
       {!!e.metrics?.length && <p aria-label="Values" className="text-[15px] font-semibold tabular-nums text-slate-900">{e.metrics.map(metricText).join(' · ')}</p>}
+      {reading && !!e.params?.length && <Params e={e} label={label} unit={unit} />}
       {!!warn && <p className="flex flex-wrap gap-1.5">{e.defects?.map((d) => <DefectPill key={d.label} d={d} />)}{e.events?.map((x) => <span key={x} className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-sm font-semibold text-amber-900">{x}</span>)}</p>}
       {e.type === 'recipe' ? <div className="rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900">{e.lines.map((l, i) => <p key={i} className={i ? '' : 'font-semibold'}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}</div>
         : e.lines.map((l, i) => <p key={i} className={`text-[15px] leading-snug ${l.tone ? TONE[l.tone] : 'text-slate-800'}`}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}

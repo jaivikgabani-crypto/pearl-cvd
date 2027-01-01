@@ -51,7 +51,7 @@ export function AlertList({ alerts, limit = 12 }: { alerts: Alert[] | null; limi
   </List>;
 }
 
-export default function OwnerDesk({ now }: { now: number }) {
+export default function OwnerDesk({ now, part }: { now: number; /** which Today tab asks (page.tsx) */ part: 'alerts' | 'actions' | 'plant' }) {
   const { floor } = useFloor(); const alerts = useAlerts(now); const cycles = useCycles(30);
   const { data, err } = useAnswer<Ovr[]>('overrides_20', () => supabase().rpc('admin_overrides_list', { p_limit: 20 })); const ovr = data ?? (err ? [] : null);
   const code = (id: string) => floor?.machines.find((m) => m.id === id)?.code;
@@ -60,28 +60,32 @@ export default function OwnerDesk({ now }: { now: number }) {
   const ms = floor?.machines ?? []; const recent = (ovr ?? []).filter((o) => now - Date.parse(o.at) < 864e5);
   return (
     <>
+      {part === 'alerts' && <>
       {/* Urgent / Watch (owner 21-12-2026): a name, what each counts, and on how many reactors / jobs, not a bare "Red 19" */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2">
         <Stat icon="down" label="Urgent (Red)" value={alerts ? <>{red.n}{red.n > 0 && <span className="ml-1 text-sm font-medium text-slate-600">on {where(red)}</span>}</> : '—'} tone={red.n ? 'red' : 'green'}
           sub={<span className="line-clamp-1">{red.parts || 'Down, overdue or defects: none'}</span>} />
         <Stat icon="gap" label="Watch (Amber)" value={alerts ? <>{amber.n}{amber.n > 0 && <span className="ml-1 text-sm font-medium text-slate-600">on {where(amber)}</span>}</> : '—'} tone={amber.n ? 'amber' : 'green'}
           sub={<span className="line-clamp-1">{amber.parts || 'Reading gap, idle or handover: none'}</span>} />
-        <div className="col-span-2 sm:col-span-1"><Stat icon="growth" label="Growing" value={floor ? `${ms.filter((m) => machineStatus(m) === 'running').length}/${ms.length}` : '—'} /></div>
       </div>
       <Section title="Exceptions"><AlertList alerts={alerts} /></Section>
-      <Section title={`Overnight results (${night.length})`}>
+      </>}
+      {part === 'actions' && <>
+      {(!cycles || night.length > 0) && <Section title={`Overnight results (${night.length})`}>
         {!cycles ? <Loading text="Loading results…" inline /> : <List>
           {night.map((c) => <Row key={c.id} href={`/machine?code=${code(c.machine_id) ?? ''}`} lead={<Icon k="result" />} title={`${code(c.machine_id) ?? '—'} · ${c.run_no ?? `cycle ${c.cycle_no ?? ''}`}`}
             sub={[c.avg_growth_rate != null ? `${Number(c.avg_growth_rate).toFixed(1)} µm/h` : null, c.net_weight != null ? `+${Number(c.net_weight).toFixed(2)} ct` : null, c.run_hours != null ? `${Math.round(Number(c.run_hours))} h` : null].filter(Boolean).join(' · ') || 'Result entered'} />)}
-          {!night.length && <Row lead={<Icon k="result" />} title="No run ended overnight" sub={`Last ${OVERNIGHT_H} h`} />}
         </List>}
-      </Section>
+      </Section>}
       <Section title="Admin overrides">
         <List>
           <Row href="/overrides" lead={<Icon k="override" tone={recent.length ? 'amber' : undefined} />} title={ovr ? `${recent.length} in the last 24 h` : 'Loading…'}
             sub={recent.slice(0, 3).map((o) => `${[o.machine, fixLabel(o.kind, o.field)].filter(Boolean).join(' · ')}: ${o.reason}`).join(' | ') || 'This week, day by day, before and after'} />
         </List>
       </Section>
+      </>}
+      {part === 'plant' && <>
+      <Stat icon="growth" label="Growing" value={floor ? `${ms.filter((m) => machineStatus(m) === 'running').length}/${ms.length}` : '—'} />
       <Section title="Command center">
         <List>
           <Row href="/machines" lead={<Icon k="heat" />} title="Machines" sub="30-reactor heat grid" />
@@ -89,6 +93,7 @@ export default function OwnerDesk({ now }: { now: number }) {
           <Row href="/economics" lead={<Icon k="economics" />} title="Yield, energy & loss" sub="Leaderboard, ₹/ct, colour mix, loss waterfall" />
         </List>
       </Section>
+      </>}
     </>
   );
 }

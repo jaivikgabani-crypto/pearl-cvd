@@ -13,7 +13,7 @@ import { useSession } from '@/lib/session';
 
 const LATE_HOURS = 24;
 
-export default function PolishDesk({ now }: { now: number }) {
+export default function PolishDesk({ now, part }: { now: number; /** which Today tab asks (page.tsx) */ part: 'active' | 'summary' }) {
   const { floor } = useFloor(); const { board, loaded } = usePolish(); const { laser } = useLaser(); const { can, person } = useSession();
   const { waiting: handWait } = useHandovers(); const op = person?.role === 'polish';   // the polish operator: no waiting list (owner 09-12-2026)
   if (!floor || !loaded) return <Loading text="Loading polish…" hint="First time needs internet" />;
@@ -24,11 +24,12 @@ export default function PolishDesk({ now }: { now: number }) {
   const pcs = open.reduce((n, j) => n + j.pieces.filter((p) => !p.held).length, 0);
   return (
     <>
-      <div className={`grid gap-2 ${op ? 'grid-cols-2' : 'grid-cols-3'}`}>
+      {part === 'summary' && <div className={`grid gap-2 ${op ? 'grid-cols-2' : 'grid-cols-3'}`}>
         {!op && <Stat icon="batches" label="Waiting" value={waiting.length} tone={waiting.length ? 'amber' : undefined} sub="batches" />}
         <Stat icon="polish" label="At polish" value={open.length} sub={`${pcs} pcs`} />
         <Stat icon="overdue" label="Late" value={late.length} tone={late.length ? 'red' : 'green'} sub={`> ${LATE_HOURS} h`} />
-      </div>
+      </div>}
+      {part === 'active' && <>
       <div className={`grid gap-2 ${op ? '' : 'grid-cols-2'}`}>
         {!op && can('polish.work') && <Button big full href="/polish?issue">Issue to polish</Button>}
         {can('stock.view') && <Button big full kind="secondary" href="/scan">Scan a piece</Button>}
@@ -44,6 +45,7 @@ export default function PolishDesk({ now }: { now: number }) {
           <LotList>{open.map((j) => <PolishCard key={j.id} j={j} now={now} limit={LATE_HOURS} hand={handWait(j.id)} href={`/polish?job=${j.id}`}
             foot={op && !handWait(j.id) && !j.pending && <div className="px-4 pb-3"><Button full href={`/polish?job=${j.id}`}>Enter work & send to Lab</Button></div>} />)}</LotList>)}
       </Section>
+      </>}
     </>
   );
 }

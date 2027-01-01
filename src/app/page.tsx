@@ -17,6 +17,7 @@ import PolishDesk from '@/components/desk/PolishDesk';
 import { Glyph } from '@/components/Icon';
 import { Page, Tabs } from '@/components/ui';
 import { DESK_LABEL, deskOf, type Desk, isOwner } from '@/lib/desk';
+import { useHandovers } from '@/lib/handover';
 import { useSession } from '@/lib/session';
 import { isPlainAdmin } from '@/lib/sop';
 
@@ -24,6 +25,16 @@ import { isPlainAdmin } from '@/lib/sop';
 const LabStock = dynamic(() => import('@/components/desk/LabStock'), { ssr: false });
 
 const greet = (h: number) => (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
+const TZ = 'Asia/Kolkata';   // the factory's clock, whatever the phone is set to
+const hourIST = (ms: number) => Number(new Date(ms).toLocaleString('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }));
+
+type Part = 'approve' | 'box' | 'plant' | 'machines' | 'shift' | 'receive' | 'active' | 'summary' | 'alerts' | 'actions';
+/** three tabs a desk (01-01-2027): what waits on you is the first one. The Lab Office's own day stays one page */
+const partsOf = (view: Desk, supervisor: boolean): [Part, string][] | null =>
+  view === 'admin' ? [['approve', 'Approve'], ['box', 'Box'], ['plant', 'Plant']]
+  : view === 'owner' ? [['alerts', 'Alerts'], ['actions', 'Actions'], ['plant', 'Plant']]
+  : view === 'laser' || view === 'polish' ? [['receive', 'Receive'], ['active', 'Active'], ['summary', 'Summary']]
+  : supervisor ? [['approve', 'Approvals'], ['machines', 'Machines'], ['shift', 'Shift']] : null;
 
 export default function Today() {
   const { person, boot, can } = useSession();
@@ -41,26 +52,44 @@ export default function Today() {
   const view: Desk = views.includes(kv) ? kv : mine;
   // Lab Stock Today (owner 30-12-2026): the Admin's, never the Owner's or the floor's; on their own desk and the Admin desk
   const cockpit = isPlainAdmin(person, boot) && (view === 'admin' || view === mine);
+  const parts = partsOf(view, view === 'lab' && person?.role === 'supervisor');
+  const [kp, setPart] = useKept<Part | ''>(`home.part.${view}`, '');
+  const part = parts ? (parts.find(([k]) => k === kp)?.[0] ?? parts[0][0]) : null;
+  const { mine: toSign } = useHandovers();   // said on the first tab, so a new lot is seen from any tab
   return (
-    <Page title={`${greet(new Date(now).getHours())}${person ? `, ${person.name.split(' ')[0]}` : ''}`}
-      sub={`${new Date(now).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}${mine !== 'lab' ? ` · ${DESK_LABEL[mine]} desk` : ''}`}
+    <Page title={`${greet(hourIST(now))}${person ? `, ${person.name.split(' ')[0]}` : ''}`}
+      sub={`${new Date(now).toLocaleDateString('en-IN', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' })}${mine !== 'lab' ? ` · ${DESK_LABEL[mine]} desk` : ''}`}
       action={can('reports.view') && mine !== 'owner' ? <Link href="/dashboard" className="flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-3 text-sm font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5"><Glyph k="dashboard" className="h-4 w-4" />Dashboard</Link> : undefined}>
-      {/* Phase 6 (owner 20-12-2026): admin and shift incharge also see the Receiver-PIN handovers waiting for others */}
-      {!cockpit && <Incoming compact showOthers={shift} />}
       {views.length > 1 && <Tabs value={view} onChange={setView} items={views.map((v) => [v, v === mine ? `My desk` : DESK_LABEL[v]] as [Desk, string])} />}
-      {cockpit && <><LabStock /><Incoming compact showOthers /></>}
-      {view === 'laser' && <LaserDesk now={now} />}
-      {view === 'polish' && <PolishDesk now={now} />}
-      {view === 'admin' && <AdminDesk now={now} cockpit={cockpit} />}
-      {view === 'owner' && <OwnerDesk now={now} />}
-      {/* owner 22-12-2026: readings and the relay cards first, for the Shift Incharge too; the vault queue and alerts below */}
-      {view === 'lab' && (shift || rank === 'owner') && <FinalApprovals />}
-      {/* everyone on the lab desk (owner 27-12-2026): what "Later" left after a result is here, with its next steps */}
-      {view === 'lab' && !cockpit && <BoxWaiting compact />}
-      {view === 'lab' && <LabDesk now={now} />}
-      {view === 'lab' && mine === 'lab' && person?.role === 'supervisor' && <ShiftDesk now={now} />}
-      {/* who signed what this shift: Today (LabDesk) has it below the relay cards; the Owner and Admin desks get it here */}
-      {(person?.role === 'admin' || mine === 'owner') && (view === 'owner' || view === 'admin') && <ShiftActivity now={now} />}
+      {parts && part && <Tabs value={part} onChange={setPart} items={parts.map(([k, l], n) => [k, n === 0 && k !== 'alerts' && toSign.length ? `${l} (${toSign.length})` : l] as [Part, string])} />}
+      {!parts && <>
+        {/* the Lab Office's day: receipts, then stock, then the queue (Phase 6, owner 20-12-2026) */}
+        {!cockpit && <Incoming compact showOthers={shift} />}
+        {cockpit && <><LabStock /><Incoming compact showOthers /></>}
+        {(shift || rank === 'owner') && <FinalApprovals />}
+        {!cockpit && <BoxWaiting compact />}
+        <LabDesk now={now} />
+      </>}
+      {(view === 'laser' || view === 'polish') && <>
+        {part === 'receive' && <Incoming compact showOthers={shift} />}
+        {view === 'laser' && part !== 'receive' && <LaserDesk now={now} part={part as 'active' | 'summary'} />}
+        {view === 'polish' && part !== 'receive' && <PolishDesk now={now} part={part as 'active' | 'summary'} />}
+      </>}
+      {view === 'admin' && <>
+        {part === 'approve' && <><Incoming compact showOthers /><FinalApprovals /><AdminDesk now={now} part="approve" /></>}
+        {part === 'box' && (cockpit ? <LabStock /> : <BoxWaiting compact />)}
+        {part === 'plant' && <><AdminDesk now={now} part="plant" /><ShiftActivity now={now} /></>}
+      </>}
+      {view === 'owner' && <>
+        {part === 'actions' && <><Incoming compact showOthers /><FinalApprovals /></>}
+        <OwnerDesk now={now} part={part as 'alerts' | 'actions' | 'plant'} />
+        {part === 'plant' && <ShiftActivity now={now} />}
+      </>}
+      {view === 'lab' && parts && <>
+        {part === 'approve' && <><Incoming compact showOthers /><FinalApprovals /></>}
+        {part === 'machines' && <LabDesk now={now} />}
+        {part === 'shift' && <><BoxWaiting compact /><ShiftDesk now={now} /></>}
+      </>}
     </Page>
   );
 }

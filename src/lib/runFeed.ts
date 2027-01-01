@@ -31,6 +31,8 @@ export const metricText = (m: Metric) => `${fmtN(m.v)} ${METRIC.find((x) => x.k 
 /** a reading photo has no slot of its own: named by the order taken, as the form asks for them (1 Plasma · 2 Seeds · 3 Screen) */
 export const READING_SHOTS = ['Plasma', 'Seeds', 'Screen'];
 export const shotName = (i: number) => READING_SHOTS[i] ?? `Photo ${i + 1}`;
+/** a caption that only counts says nothing under a thumbnail */
+export const indexShot = (name: string) => /^Photo \d+$/.test(name);
 
 const IST_MS = 5.5 * 3_600_000;
 export type FeedShift = { key: string; kind: 'day' | 'night'; /** start of the shift, ms */ from: number };

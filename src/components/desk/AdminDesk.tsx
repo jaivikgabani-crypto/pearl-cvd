@@ -3,8 +3,6 @@
 // what needs the admin's attention (people without a PIN, machines down, entries that need review).
 // Owner 09-12-2026: "admin also can issue, take readings and do all tasks in process" — so the admin desk also holds
 // all the work: the lab (readings, cleaning, start), the laser and the polish, one tap to each action.
-import BoxWaiting from '@/components/boxes/BoxWaiting';
-import FinalApprovals from '@/components/FinalApproval';
 import { isPlainAdmin } from '@/lib/sop';
 import { staffOf } from '@/lib/staff';
 import Link from 'next/link';
@@ -42,7 +40,7 @@ export function ShiftDesk({ now }: { now: number }) {
   </>;
 }
 
-export default function AdminDesk({ now, cockpit }: { now: number; /** Lab Stock Today is above: its box list is not said twice */ cockpit?: boolean }) {
+export default function AdminDesk({ now, part }: { now: number; /** which Today tab asks (page.tsx) */ part: 'approve' | 'plant' }) {
   const { person, boot, can } = useSession(); const { floor } = useFloor();
   const [c, setC] = useState({ pending: 0, conflict: 0 });
   useEffect(() => { const load = () => { void counts().then(setC); }; load(); return subscribe(load); }, []);
@@ -51,9 +49,7 @@ export default function AdminDesk({ now, cockpit }: { now: number; /** Lab Stock
   const owner = staffOf(boot).find((p) => p.owner);
   return (
     <>
-      <FinalApprovals />
-      {!cockpit && <BoxWaiting compact />}
-      <Section title="Needs attention">
+      {part === 'approve' && <Section title="Needs attention">
         <List>
           {c.conflict > 0 && <Row href="/sync" lead={<Icon k="sync" tone="red" />} title={`${c.conflict} entr${c.conflict === 1 ? 'y needs' : 'ies need'} review`} sub="The server refused them: fix or discard" />}
           {down.map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} lead={<Icon k="maintenance" tone="red" />} title={`${m.code} in maintenance`} sub={[m.down_reason ?? 'Down', m.maintenance?.blocker].filter(Boolean).join(' · ')} right={fmtHours(hoursSince(m.since, now))} />)}
@@ -62,7 +58,8 @@ export default function AdminDesk({ now, cockpit }: { now: number; /** Lab Stock
           {c.pending > 0 && <Row href="/sync" lead={<Icon k="sync" tone="blue" />} title={`${c.pending} entr${c.pending === 1 ? 'y' : 'ies'} waiting to sync`} sub="Sent when the phone is online" />}
           {!c.conflict && !floor?.final_requests?.length && !down.length && !noPin.length && owner && !c.pending && <Row lead={<Icon k="back" tone="green" />} title="All in order" sub="Nothing needs the admin right now" />}
         </List>
-      </Section>
+      </Section>}
+      {part === 'plant' && <>
       <ShiftDesk now={now} />
       <Section title="Set-up">
         <Tiles items={[
@@ -89,6 +86,7 @@ export default function AdminDesk({ now, cockpit }: { now: number; /** Lab Stock
           { href: '/economics', ic: 'economics', title: 'Yield, energy & loss', sub: 'Leaderboard, ₹/ct, loss waterfall' },
         ]} />
       </Section>
+      </>}
     </>
   );
 }

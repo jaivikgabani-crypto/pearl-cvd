@@ -1,4 +1,5 @@
 'use client';
+import { SearchResults } from '@/components/SearchSheet';
 import { PeCode } from '@/components/PeCode';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -324,6 +325,8 @@ export default function Stock() {
       </>}</>)}
       </div>
       {fixing && ptab && selList.length > 0 && <FixPieces type={ptab} rows={selList} hint={(r) => hintOf(r as Row)} close={() => setFixing(false)} done={fixed} />}
+        {/* one search for all of stock (01-01-2027): this tab's matches are above; what the other tabs hold is listed here */}
+        {q.trim() && tab !== 'moly' && <div className="mt-4 space-y-3 empty:hidden" role="region" aria-label="Also in stock"><SearchResults q={q} skip={tab === 'packets' ? 'Packets' : tab === 'chocolate' ? 'Chocolates' : null} /></div>}
     </Page>
   );
 }
