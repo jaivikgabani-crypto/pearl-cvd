@@ -311,18 +311,12 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
           {pick && runs.length > 1 && <label className="ml-auto flex items-center gap-1 text-xs text-slate-600 print:hidden">Last 10 runs
             <select value={cyc.id} onChange={(e) => pick(e.target.value)} className="h-9 max-w-[8.5rem] rounded-lg border border-slate-300 bg-white px-1 text-sm text-slate-900">
               {runs.slice(0, 11).map((c) => <option key={c.id} value={c.id}>{(c.run_no && batchName(m.code, c.run_no)) || c.kodllin_job_no || day(c.start_at)} · C{c.cycle_no}</option>)}</select></label>}</p>
-        <p className={`mt-1 text-base font-semibold ${(shutAt || offSince) && running ? 'text-amber-800' : ''}`}>{status}{running && !shutAt && a.hours !== null ? <span className="font-normal text-slate-600"> · {hhmm(a.hours)}{plcGrowth ? <PlcMark /> : null}</span> : null}</p>
-        {a.hours !== null && a.pr.typical && running && <div className="mt-2">
-          <div className="h-2 rounded-full bg-slate-500/15"><div className={`h-2 rounded-full ${shutAt ? 'bg-amber-500' : 'bg-sky-600'}`} style={{ width: `${a.pr.pct ?? 0}%` }} /></div>
-          <p className="mt-1 flex justify-between text-xs text-slate-600"><span>{hhmm(a.hours)} of about {hhmm(a.pr.typical)}</span>{!shutAt && a.pr.endAt && <span>usual end ~{day(a.pr.endAt)}</span>}</p></div>}
+        <p className={`mt-1 text-base font-semibold ${(shutAt || offSince) && running ? 'text-amber-800' : ''}`}>{status}</p>
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           <Fact k="Started" wide={!!startTime}>{startTime ?? when(cyc.start_at)}</Fact>
           <Fact k="Recipe">{hidden ? 'Locked' : recipe ?? mb?.recipe ?? '—'}</Fact>
           <Fact k="Pieces">{pieces ?? '—'}{ctIn ? ` · ${ctIn.toFixed(2)} ct` : ''}</Fact>
           <Fact k="Last reading">{a.last ? `${ago(a.last.taken_at, now)}${lastBy ? ` · ${lastBy}` : ''}` : 'none yet'}</Fact>
-          {running && m.cycle?.id === cyc.id && !plc && <Fact k="Deposition">{hhmm(a.hours ?? 0)} active</Fact>}
-          {plc && <Fact k="Run hours, from the machine" wide>{hhmm(plc.growth_h)} growth · {hhmm(plc.treatment_h)} treatment · {hhmm(plc.total_h)} total<PlcMark /></Fact>}
-          {running && base !== null && <Fact k="Usual growth">{base.toFixed(1)} µm/h (last {usual?.n} runs)</Fact>}
         </dl>
         {running && !shutAt && <div className={`mt-3 rounded-xl p-3 ${L.c}`} role="status">
           <p className="flex items-center gap-2 font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${L.d}`} aria-hidden />{L.t}</p>

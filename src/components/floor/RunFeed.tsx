@@ -116,7 +116,7 @@ export function EntryCard({ e, label, unit, open, dated, ...pics }: { e: Entry; 
     <div onClick={can ? (ev) => { const t = ev.target as Element; if (ev.currentTarget.contains(t) && !t.closest('button, a, [data-photo-group]')) open(); } : undefined}
       className={`surface space-y-2 p-3 ${can ? 'cursor-pointer' : ''} [contain-intrinsic-size:auto_11rem] [content-visibility:auto]`}>
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-slate-600">
-        {reading ? <>{time}{e.by && <span className="text-sm text-slate-800">{e.by}</span>}<Status e={e} /></> : <><b className={`text-sm font-semibold ${look.tag}`}>{entryTitle(e)}</b></>}
+        {reading ? <>{time}{e.by && <span className="text-sm text-slate-800">{e.by}</span>}{dated && <span className="text-sm text-slate-800">· Reading</span>}<Status e={e} /></> : <><b className={`text-sm font-semibold ${look.tag}`}>{entryTitle(e)}</b></>}
         {e.badges?.map((b) => <span key={b.t} className={`rounded px-1.5 py-0.5 font-semibold ${BADGE[b.tone]}`}>{b.t}</span>)}
         {e.recipes?.map((r) => <RecipeBadge key={r} name={r} />)}
         {!reading && <span className="tabular-nums">{dated ? `${dayOf(e.at)} · ` : ''}{clock(e.at)}{e.by ? ` · ${e.by}` : ''}</span>}</p>
