@@ -1080,3 +1080,29 @@ test.describe('issued pieces are not in the Vault box', () => {
     await p.goto('/boxes'); await p.getByRole('searchbox', { name: 'Find in all boxes' }).fill('PKT-3'); await expect(p.getByRole('region', { name: 'Find in the boxes' })).toContainText('Not in a box · 6 pcs at the laser');
   });
 });
+
+// trial-run pieces are REJECT (0209): an Admin releases one by name with a reason and a PIN; the laser list does not offer them
+for (const theme of ['light', 'dark'] as const) test.describe(`trial-run rejects ${theme}`, () => {
+  test.use(SIZES.phone);
+  const fine = async (p: Page, name: string) => {
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/${name}-${theme}.png` });
+    expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'the page is wider than the screen').toBeLessThanOrEqual(0);
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+  };
+  test('hold pieces: listed, released only with a reason @dark-mode', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'trial_reject_list', [{ id: 'tr1', type: 'block', no: 'B22601', status: 'available', height: 1.42, weight: 1.35 }]);
+    await openAs(p, 'admin', theme, '/hold'); const card = p.getByRole('region', { name: 'Trial-run rejects' });
+    await expect(card).toContainText('Trial-run pieces · REJECT (1)'); await card.getByRole('button', { name: 'Release' }).click();
+    const ask = p.getByRole('alertdialog', { name: 'Release from REJECT' }), go = ask.getByRole('button', { name: /sign with PIN/ }); await expect(go).toBeDisabled();
+    await ask.getByLabel('Reason').fill('Checked, good'); await fine(p, 'trial-release'); await go.click(); await typePin(p);
+    await expect.poll(() => lastSaved('trial.release')?.piece_ids).toEqual(['tr1']); expect(lastSaved('trial.release')?.reason).toBe('Checked, good');
+  });
+  test('laser issue: trial-run pieces are not offered @dark-mode', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); const picks = picksWith(['PKT-2']); const first = picks.blocks[0];
+    await rpc(p, 'floor_pieces', { ...picks, trial_reject: [first[0]] });
+    await openAs(p, 'supervisor', theme, '/laser?issue=ch62'); await text(p, '1 trial-run piece is REJECT: not listed here. An Admin or the Owner releases it on Hold pieces.');
+    const find = p.getByRole('region', { name: 'Find pieces' }); await find.getByPlaceholder(/^Scan, or type/).fill(String(first[1])); await expect(find.getByText(/No available piece/)).toBeVisible(); await expect(find.getByText('Pick all 8 pcs')).toHaveCount(0);
+    await fine(p, 'laser-issue-trial');
+  });
+});

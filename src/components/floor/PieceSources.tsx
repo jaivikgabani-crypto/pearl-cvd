@@ -2,6 +2,7 @@
 // The pieces of Make a batch (owner 24-12-2026, 25-12-2026 one list instead of three tabs): every free piece in groups (back from polish first, then packets, runs and purchase lots).
 // One tap puts a whole group or one piece on the holder; a group bigger than the free places gives the ones closest in height. Search, scan and four pills narrow it down.
 import { rolesOfPieces, TRIAL_FROM_REJECT } from '@/lib/batchBoxes';
+import { trialRejects } from '@/lib/trialReject';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { boxTitle, knownBox, roleOf } from '@/lib/boxRole';
 import { useGun } from '@/lib/gun';
@@ -45,7 +46,7 @@ export default function PieceSources({ floor, startFolded, live, parents, takeBa
   const [q, setQ] = useState(''); const [polish, setPolish] = useState(false); const [type, setType] = useState<'seed' | 'block' | null>(null); const [near, setNear] = useState(0); const [yellow, setYellow] = useState(false); const [anySize, setAnySize] = useState(false);
   const [load, setLoad] = useState(false); const [max, setMax] = useState(3); const [open, setOpen] = useState<string | null>(null); const [scan, setScan] = useState(false); const [said, setSaid] = useState<{ t: string; /** null = nothing happened yet, only a hint */ ok: boolean | null; g?: StockGroup } | null>(null);
   const box = useRef<HTMLInputElement>(null); useGun(box, false); const board = useBoxBoard(); const boxOf = useBoxOf();
-  const roles = useMemo(() => rolesOfPieces(board), [board]); const fromReject = useCallback((id: string) => roles.get(id) === 'reject', [roles]);
+  const roles = useMemo(() => rolesOfPieces(board), [board]); const trial = useMemo(() => trialRejects(pieces), [pieces]); const fromReject = useCallback((id: string) => roles.get(id) === 'reject' || trial.has(id), [roles, trial]);
   const byId = useMemo(() => new Map((board ?? []).map((b) => [b.id, b.box_no])), [board]); const toBatch = (id: string) => roleOf(boxOf(id)) === 'loading';
   const taken = useMemo(() => new Set(used.keys()), [used]);
   const [direct, setDirect] = useState(false);
