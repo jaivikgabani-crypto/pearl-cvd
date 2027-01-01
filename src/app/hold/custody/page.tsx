@@ -11,6 +11,7 @@ import Num from '@/components/Num';
 import { PeCode } from '@/components/PeCode';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Card, Empty, Page, Pill } from '@/components/ui';
+import { NumField } from '@/components/ui/Field';
 import { useReload } from '@/lib/answer';
 import { boxTitle } from '@/lib/boxRole';
 import type { Box } from '@/lib/boxView';
@@ -19,7 +20,7 @@ import { act } from '@/lib/floor';
 import type { HoldTag } from '@/lib/hold';
 import { batchText } from '@/lib/batchName';
 import { findIn } from '@/lib/search';
-import { byRun, changedOf, ctDiff, type Custody, freeWhy, type Handover, heldAfter, type Ran, ranName, splitOf, splitText, whyOf } from '@/lib/holdCustody';
+import { byRun, changedOf, ctDiff, type Custody, freeWhy, type Handover, heightOk, heightText, heldAfter, type Ran, ranName, splitOf, splitText, verdicts, whyOf } from '@/lib/holdCustody';
 import { uuid } from '@/lib/outbox';
 import { peShown } from '@/lib/peNames';
 import { printDoc } from '@/lib/print';
@@ -42,12 +43,18 @@ function OkRej({ value, onChange, label }: { value: HoldTag | null; onChange: (t
     </div>);
 }
 
+/** the OK piece's height, on its own row: filled with the height it is known at, to check or correct (0211) */
+const Height = ({ code, value, onChange }: { code: string; value: string; onChange: (v: string) => void }) =>
+  <NumField className="w-24 shrink-0" label={<span className="sr-only">{code} height (mm)</span>} unit="mm" value={value} onChange={onChange} error={value && !heightOk(value) ? '0–100' : null} />;
+
 type Free = Custody['free'][number];
 const isBacklog = (p: Free) => !!p.reason?.includes('CUTOVER_BACKLOG');
 /** held pieces to pick from: nothing ticked at first (owner 31-12-2026), a run ticked in one tap, the cutover backlog folded away at the bottom */
-function Pick({ list, total, heldAt, on, setOn, tagOf, setTag }: { list: Free[]; /** every free piece, also what Find hides */ total: Free[]; heldAt: Record<string, string>; on: Set<string>; setOn: (ids: string[], v: boolean) => void; tagOf: (p: Free) => HoldTag | null; setTag: (id: string, t: HoldTag) => void }) {
-  const live = list.filter((p) => !isBacklog(p)), old = list.filter(isBacklog); const main = live.length ? live : old; const all = main.length > 0 && main.every((p) => on.has(p.cell_id));
-  const [open, setOpen] = useState<boolean | null>(null); const showOld = open ?? !live.length;
+function Pick({ list, total, heldAt, on, setOn, tagOf, setTag, height }: { /** stage 2 in one go: the OK piece's height box */ height?: (p: Free) => React.ReactNode; list: Free[]; /** every free piece, also what Find hides */ total: Free[]; heldAt: Record<string, string>; on: Set<string>; setOn: (ids: string[], v: boolean) => void; tagOf: (p: Free) => HoldTag | null; setTag: (id: string, t: HoldTag) => void }) {
+  const live = list.filter((p) => !isBacklog(p)), old = list.filter(isBacklog);
+  // the backlog stays folded until it is asked for (or a piece of it is ticked already); "Select all" never ticks what is folded away
+  const [open, setOpen] = useState<boolean | null>(null); const showOld = open ?? old.some((p) => on.has(p.cell_id));
+  const main = live.length ? live : showOld ? old : []; const all = main.length > 0 && main.every((p) => on.has(p.cell_id));
   const groups = (of: Free[]) => byRun(of, heldAt).map((g) => { const ids = g.pieces.map((p) => p.cell_id); const n = ids.filter((i) => on.has(i)).length; return (
     <section key={g.key} className="surface overflow-hidden" data-run-group>
       <label className="flex min-h-11 items-center gap-2 border-b border-slate-200 bg-slate-500/5 px-2 font-semibold">
@@ -60,13 +67,14 @@ function Pick({ list, total, heldAt, on, setOn, tagOf, setTag }: { list: Free[];
             <input type="checkbox" className="h-5 w-5 shrink-0" checked={sel} aria-label={`Hand over ${code}`} onChange={() => setOn([p.cell_id], !sel)} />
             <span className="min-w-0 flex-1"><span className="block truncate font-semibold"><PeCode no={p.piece_no} /></span><span className="block truncate text-xs text-slate-500" title={line} data-meta>{line}</span></span>
           </label>
+          {sel && tagOf(p) === 'OK' && height?.(p)}
           {sel && <OkRej value={tagOf(p)} label={`${code} is`} onChange={(t) => setTag(p.cell_id, t)} />}
         </li>); })}</ul>
     </section>); });
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2"><p className="text-sm text-slate-600">{on.size} of {total.length} selected</p>
-        <Button kind="secondary" onClick={() => (all ? setOn(total.map((p) => p.cell_id), false) : setOn(main.map((p) => p.cell_id), true))}>{all ? 'Clear' : 'Select all'}</Button></div>
+        <Button kind="secondary" disabled={!main.length} onClick={() => (all ? setOn(total.map((p) => p.cell_id), false) : setOn(main.map((p) => p.cell_id), true))}>{all ? 'Clear' : 'Select all'}</Button></div>
       {groups(live)}
       {old.length > 0 && <>
         <button type="button" className="press flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-left font-semibold ring-1 ring-inset ring-slate-300" aria-expanded={showOld} onClick={() => setOpen(!showOld)}>Cutover backlog ({old.length})<span aria-hidden>{showOld ? '▴' : '▾'}</span></button>
@@ -79,7 +87,7 @@ function Pick({ list, total, heldAt, on, setOn, tagOf, setTag }: { list: Free[];
  *  once, the OK and REJECT groups weighed apart, under one PIN */
 function HandOver({ d, who, done, boxes, direct, pick }: { /** ticked on arrival (the shortcut from the batch page) */ pick?: string | null; d: Custody; who: string; done: (id: string) => Promise<void>; boxes?: Box[] | null; direct?: boolean }) {
   const { gate, pinEl } = usePinGate();
-  const [chosen, setSel] = useState<string[] | null>(null); const sel = chosen ?? pick?.split(',') ?? []; const [tags, setTags] = useState<Record<string, HoldTag>>({}); const [ct, setCt] = useState(''); const [rjCt, setRjCt] = useState(''); const [loading, setLoading] = useState(false); const [note, setNote] = useState('');
+  const [chosen, setSel] = useState<string[] | null>(null); const sel = chosen ?? pick?.split(',') ?? []; const [tags, setTags] = useState<Record<string, HoldTag>>({}); const [ct, setCt] = useState(''); const [rjCt, setRjCt] = useState(''); const [loading, setLoading] = useState(false); const [note, setNote] = useState(''); const [hs, setHs] = useState<Record<string, string>>({});
   const newIds = () => ({ handover: uuid(), ok: uuid(), reject: uuid() }); const [ids, setIds] = useState(newIds);
   const [find, setFind] = useState('');
   const shown = findIn(find, d.free, (p) => ({ texts: [p.piece_no, peShown(p.piece_no).code, p.batch_no, p.packet_no, ranName(p.ran), p.ran && batchText(p.ran.machine, p.ran.run)], ct: p.weight, h: [p.height] }));
@@ -91,15 +99,16 @@ function HandOver({ d, who, done, boxes, direct, pick }: { /** ticked on arrival
     return () => { live = false; }; }, [liveIds]);
   const picked = d.free.filter((p) => sel.includes(p.cell_id)); const tagOf = (p: Free) => tags[p.cell_id] ?? p.decision; const n = splitOf(picked.map(tagOf));
   const missing = picked.filter((p) => !tagOf(p)).length;
-  const ready = picked.length > 0 && !missing && (direct ? (!n.ok || Number(ct) > 0) && (!n.reject || Number(rjCt) > 0) : Number(ct) > 0);
+  const noHeight = direct ? picked.filter((p) => tagOf(p) === 'OK' && !heightOk(heightText(hs[p.cell_id], p.height))).length : 0;
+  const ready = picked.length > 0 && !missing && !noHeight && (direct ? (!n.ok || Number(ct) > 0) && (!n.reject || Number(rjCt) > 0) : Number(ct) > 0);
   const setOn = (of: string[], v: boolean) => setSel(v ? [...new Set([...sel, ...of])] : sel.filter((i) => !of.includes(i)));
   const send = () => gate(direct ? `Receive ${picked.length} held pieces to the Vault` : `Hand ${picked.length} held pieces to Deenanath`, async () => {
     const pieces = picked.map((p) => ({ cell_id: p.cell_id, tag: tagOf(p) })); const words = note.trim() || null;
     const total = direct ? Math.round(((n.ok ? Number(ct) : 0) + (n.reject ? Number(rjCt) : 0)) * 1000) / 1000 : Number(ct);
     await act('hold.handover', { handover_id: ids.handover, ct: total, note: words, pieces }, who, new Date(), direct ? null : undefined);
-    if (direct) await act('hold.audit', { handover_id: ids.handover, pieces, ...(n.ok ? { ok_ct: Number(ct), ok_box: loading ? 'loading' : 'ok', ok_packet_id: ids.ok } : {}),
+    if (direct) await act('hold.audit', { handover_id: ids.handover, pieces: verdicts(picked, tagOf, hs), ...(n.ok ? { ok_ct: Number(ct), ok_box: loading ? 'loading' : 'ok', ok_packet_id: ids.ok } : {}),
       ...(n.reject ? { reject_ct: Number(rjCt), reject_packet_id: ids.reject } : {}), note: words }, who);
-    const id = ids.handover; setIds(newIds()); setCt(''); setRjCt(''); setNote(''); setTags({}); setSel([]); await done(id);
+    const id = ids.handover; setIds(newIds()); setCt(''); setRjCt(''); setNote(''); setTags({}); setHs({}); setSel([]); await done(id);
   });
   if (!d.free.length) return <Empty>No held piece waits to be handed over.</Empty>;
   const box = (role: string, fallback: string) => { const b = boxes?.find((x) => x.role === role); return b ? boxTitle(b) : fallback; };
@@ -107,7 +116,8 @@ function HandOver({ d, who, done, boxes, direct, pick }: { /** ticked on arrival
     <div className="space-y-3" data-keep-kb>
       <Find value={find} onChange={setFind} />
       {!shown.length && <Empty>No held piece here.</Empty>}
-      <Pick list={shown} total={d.free} heldAt={heldAt} on={new Set(picked.map((p) => p.cell_id))} setOn={setOn} tagOf={tagOf} setTag={(id, t) => setTags((x) => ({ ...x, [id]: t }))} />
+      <Pick list={shown} total={d.free} heldAt={heldAt} on={new Set(picked.map((p) => p.cell_id))} setOn={setOn} tagOf={tagOf} setTag={(id, t) => setTags((x) => ({ ...x, [id]: t }))}
+        height={direct ? (p) => <Height code={peShown(p.piece_no).code} value={heightText(hs[p.cell_id], p.height)} onChange={(v) => setHs((x) => ({ ...x, [p.cell_id]: v }))} /> : undefined} />
       <Card className="space-y-3">
         <p className="font-semibold" aria-live="polite">{picked.length} piece{picked.length === 1 ? '' : 's'} · proposed {splitText(picked.map(tagOf))}</p>
         {!direct ? <Num label={`Total ct of the ${picked.length} pieces, weighed together`} ariaLabel="Total ct of the held pieces" unit="ct" value={ct} onChange={setCt} />
@@ -120,6 +130,7 @@ function HandOver({ d, who, done, boxes, direct, pick }: { /** ticked on arrival
           <button type="button" className={chip(loading)} aria-pressed={loading} onClick={() => setLoading(true)}>{box('loading', 'Loading Box')}</button>
         </div>}
         <label className="block text-sm font-medium">Note (optional)<input className={`${textBox} mt-1`} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        {noHeight > 0 && <p className="text-sm text-amber-800">{noHeight} OK piece{noHeight === 1 ? ' needs its' : 's need their'} height.</p>}
         {missing > 0 && <p className="text-sm text-amber-800">{missing} piece{missing === 1 ? ' has' : 's have'} no OK / REJECT yet.</p>}
         <Button full disabled={!ready} onClick={send}>{direct ? (picked.length ? `Receive ${picked.length} piece${picked.length === 1 ? '' : 's'} directly to Vault` : 'Receive directly to Vault') : picked.length ? `Hand over ${picked.length} piece${picked.length === 1 ? '' : 's'}` : 'Hand over to Deenanath'}</Button>
       </Card>
@@ -130,15 +141,16 @@ function HandOver({ d, who, done, boxes, direct, pick }: { /** ticked on arrival
 /** stage 2: every piece again, the groups weighed, the box for the OK ones */
 function Verify({ h, boxes, who, done }: { h: Handover; boxes: Box[] | null; who: string; done: (id: string) => Promise<void> }) {
   const { gate, pinEl } = usePinGate();
-  const [tags, setTags] = useState<Record<string, HoldTag>>({}); const [okCt, setOkCt] = useState(''); const [rjCt, setRjCt] = useState(''); const [loading, setLoading] = useState(false); const [note, setNote] = useState('');
+  const [tags, setTags] = useState<Record<string, HoldTag>>({}); const [okCt, setOkCt] = useState(''); const [rjCt, setRjCt] = useState(''); const [loading, setLoading] = useState(false); const [note, setNote] = useState(''); const [hs, setHs] = useState<Record<string, string>>({});
   const [ids] = useState(() => ({ ok: uuid(), reject: uuid() }));
   const verdict = (p: Handover['pieces'][number]) => tags[p.cell_id] ?? p.proposed;
   const n = splitOf(h.pieces.map(verdict)); const changed = changedOf(h.pieces, verdict); const diff = ctDiff(h.proposed_ct, Number(okCt), Number(rjCt), n);
-  const ready = (!n.ok || Number(okCt) > 0) && (!n.reject || Number(rjCt) > 0);
+  const noHeight = h.pieces.filter((p) => verdict(p) === 'OK' && !heightOk(heightText(hs[p.cell_id], p.height))).length;
+  const ready = !noHeight && (!n.ok || Number(okCt) > 0) && (!n.reject || Number(rjCt) > 0);
   const boxOf = (role: string, fallback: string) => { const b = boxes?.find((x) => x.role === role); return b ? boxTitle(b) : fallback; };
   const okBox = loading ? boxOf('loading', 'Loading Box') : boxOf('ok', 'OK Box'); const rjBox = boxOf('reject', 'Rejection Box');
   const save = () => gate(`Verify ${h.pieces.length} pieces: ${n.ok} OK · ${n.reject} REJECT`, async () => {
-    await act('hold.audit', { handover_id: h.id, pieces: h.pieces.map((p) => ({ cell_id: p.cell_id, tag: verdict(p) })), ...(n.ok ? { ok_ct: Number(okCt), ok_box: loading ? 'loading' : 'ok', ok_packet_id: ids.ok } : {}),
+    await act('hold.audit', { handover_id: h.id, pieces: verdicts(h.pieces, verdict, hs), ...(n.ok ? { ok_ct: Number(okCt), ok_box: loading ? 'loading' : 'ok', ok_packet_id: ids.ok } : {}),
       ...(n.reject ? { reject_ct: Number(rjCt), reject_packet_id: ids.reject } : {}), note: note.trim() || null }, who);
     await done(h.id);
   });
@@ -146,7 +158,8 @@ function Verify({ h, boxes, who, done }: { h: Handover; boxes: Box[] | null; who
     <div className="space-y-3" data-keep-kb>
       <ul className="divide-y rounded-xl ring-1 ring-inset ring-slate-200" aria-label="Pieces to verify">{h.pieces.map((p) => { const code = peShown(p.piece_no).code; const v = verdict(p); const over = v !== p.proposed; const line = meta(p.ran, p.height, whyOf(p)); return (
         <li key={p.cell_id} data-changed={over || undefined} className={`flex items-center gap-2 px-2 py-1.5 ${over ? 'rounded-xl ring-2 ring-inset ring-amber-500' : ''}`}>
-          <span className="min-w-0 flex-1"><span className="block truncate font-semibold"><PeCode no={p.piece_no} /></span><span className="block truncate text-xs text-slate-500" title={line} data-meta>{line}</span></span>
+          <span className="min-w-0 flex-1"><span className="block truncate font-semibold"><PeCode no={p.piece_no} /></span><span className="block text-xs text-slate-500" data-meta>{line}</span></span>
+          {v === 'OK' && <Height code={code} value={heightText(hs[p.cell_id], p.height)} onChange={(x) => setHs((m) => ({ ...m, [p.cell_id]: x }))} />}
           <OkRej value={v} label={`${code} verified`} onChange={(t) => setTags((x) => ({ ...x, [p.cell_id]: t }))} />
         </li>); })}</ul>
       <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-500/5 p-3 text-sm" aria-label="Proposed and verified" role="group">
@@ -165,6 +178,7 @@ function Verify({ h, boxes, who, done }: { h: Handover; boxes: Box[] | null; who
       </div>}
       <p className="text-sm text-slate-600">{[n.ok > 0 && `OK packet → ${okBox}`, n.reject > 0 && `REJECT packet → ${rjBox}`].filter(Boolean).join(' · ')}</p>
       <label className="block text-sm font-medium">Note (optional)<input className={`${textBox} mt-1`} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      {noHeight > 0 && <p className="text-sm text-amber-800">{noHeight} OK piece{noHeight === 1 ? ' needs its' : 's need their'} height.</p>}
       <Button full disabled={!ready} onClick={save}>Verify and make the packet{n.ok > 0 && n.reject > 0 ? 's' : ''}</Button>
       {pinEl}
     </div>);
@@ -196,11 +210,12 @@ function Closed({ h, boxes, shown, show }: { h: Handover; boxes: Box[] | null; s
   if (h.status === 'cancelled') return <Card className="no-print text-sm text-slate-600">{h.pieces.length} piece{h.pieces.length === 1 ? '' : 's'} handed over by {h.proposed_by} · taken back by {h.cancelled_by} · {when(h.cancelled_at)}: {h.cancel_reason}</Card>;
   const changed = h.pieces.filter((p) => p.final && p.final !== p.proposed); const n = splitOf(h.pieces.map((p) => p.final));
   const diff = ctDiff(h.proposed_ct, h.ok_ct, h.reject_ct, n); const packets = h.packets ?? [];
+  const measured = h.pieces.map((p) => ({ ...p, height: p.final_height ?? p.height }));
   const labels = packets.map((k) => boxes?.find((b) => b.id === k.box_id)).filter((b): b is Box => !!b);
   return (
     <Card className={shown ? 'space-y-2 print:m-0! print:space-y-0! print:border-0! print:bg-transparent! print:p-0! print:shadow-none!' : 'no-print space-y-2'}>
       <div className="no-print space-y-2">
-        {heldAfter(h.pieces) && <p className="font-medium" data-held-after>{heldAfter(h.pieces)}</p>}
+        {heldAfter(measured) && <p className="font-medium" data-held-after>{heldAfter(measured)}</p>}
         <div className="grid grid-cols-2 gap-2 text-sm">
           <div><p className="text-xs text-slate-500">Proposed · {h.proposed_by} · {when(h.proposed_at)}</p><p className="font-semibold">{splitText(h.pieces.map((p) => p.proposed))}</p><p className="tabular-nums">{f2(h.proposed_ct)} ct</p></div>
           <div><p className="text-xs text-slate-500">Verified · {h.verified_by} · {when(h.verified_at)}</p><p className="font-semibold">{n.ok} OK · {n.reject} REJECT</p>
@@ -208,14 +223,14 @@ function Closed({ h, boxes, shown, show }: { h: Handover; boxes: Box[] | null; s
         </div>
         {changed.length > 0 && <ul className="space-y-0.5 text-sm text-amber-800" aria-label="Changed pieces">{changed.map((p) => <li key={p.cell_id}><PeCode no={p.piece_no} />: {p.proposed} → {p.final}</li>)}</ul>}
         <ul className="space-y-1 text-sm" aria-label="Packets made">{packets.map((k) => <li key={k.box_id} className="flex flex-wrap items-center gap-x-2">
-          <span className="w-full font-semibold" data-held-after>{heldAfter(h.pieces.filter((p) => p.final === k.tag))}</span>
+          <span className="w-full font-semibold" data-held-after>{heldAfter(measured.filter((p) => p.final === k.tag))}</span>
           <Link href={`/packet?id=${k.box_id}`} className="underline"><PeCode no={k.box_no} /></Link><Tag t={k.tag} /><span>{k.pcs} pcs · {f2(k.ct)} ct · {k.vault_name ?? k.vault_no}</span></li>)}</ul>
         {!shown && boxes && labels.length > 0 && <Button kind="secondary" full onClick={show}>Show the packet label{labels.length === 1 ? '' : 's'}</Button>}
       </div>
       {shown && labels.length > 0 && <>
         <div className="no-print"><Button full onClick={() => void printDoc({ name: `Packet ${packets.map((k) => k.box_no).join(' ')}`, w: 62, h: 28.9, pages: '.label' })}>Print packet label{labels.length === 1 ? '' : 's'} · {labels.length}</Button>
           <p className="mt-1 text-xs text-slate-500">Brother 62 × 28.9 mm · margins None · scale 100%</p></div>
-        <div className="space-y-3 print:space-y-0" data-labels>{labels.map((b) => <LabelPaper key={b.id}><PacketLabel b={b} qr={b.box_no} code={peShown(b.box_no).code} chocolate={null} held={h.pieces.filter((p) => p.final === packets.find((k) => k.box_id === b.id)?.tag).map((p) => ({ ran: p.ran, height: p.height, why: whyOf(p) }))} /></LabelPaper>)}</div>
+        <div className="space-y-3 print:space-y-0" data-labels>{labels.map((b) => <LabelPaper key={b.id}><PacketLabel b={b} qr={b.box_no} code={peShown(b.box_no).code} chocolate={null} held={measured.filter((p) => p.final === packets.find((k) => k.box_id === b.id)?.tag).map((p) => ({ ran: p.ran, height: p.height, why: whyOf(p) }))} /></LabelPaper>)}</div>
       </>}
     </Card>);
 }

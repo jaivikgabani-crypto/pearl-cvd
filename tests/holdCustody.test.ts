@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byRun, changedOf, ctDiff, type FreePiece, heldAfter, lotRun, type Ran, ranName, reasonLine, splitOf, splitText } from '@/lib/holdCustody';
+import { byRun, changedOf, ctDiff, type FreePiece, heldAfter, lotRun, type Ran, ranName, reasonLine, splitOf, splitText, heightOk, heightText, verdicts } from '@/lib/holdCustody';
 import { ackFor } from '@/lib/saved';
 
 const pieces = ['OK', 'OK', 'OK', 'OK', 'REJECT', 'REJECT', 'REJECT'].map((proposed, i) => ({ cell_id: String(i), proposed: proposed as 'OK' | 'REJECT' }));
@@ -41,5 +41,17 @@ describe('stage 1 groups', () => {
   it('the newest held run first; without hold times the newest batch', () => {
     expect(byRun(list).map((g) => g.key)).toEqual(['P1010', 'P1002']);
     expect(byRun(list, { a: '2026-12-01', b: '2026-12-02', c: '2026-12-30' }).map((g) => [g.key, g.pieces.length])).toEqual([['P1002', 2], ['P1010', 1]]);
+  });
+});
+
+describe('stage 2 heights (0211)', () => {
+  const p = [{ cell_id: 'a', height: 2.25 }, { cell_id: 'b', height: null }, { cell_id: 'c', height: 2.4 }];
+  it('is filled from the known height and takes the correction', () => {
+    expect(heightText(undefined, 2.25)).toBe('2.25'); expect(heightText('2.31', 2.25)).toBe('2.31'); expect(heightText(undefined, null)).toBe('');
+    expect([heightOk(''), heightOk('0'), heightOk('101'), heightOk('2.31')]).toEqual([false, false, false, true]);
+  });
+  it('sends a height for the OK pieces only', () => {
+    const tag = (x: (typeof p)[number]) => (x.cell_id === 'c' ? 'REJECT' as const : 'OK' as const);
+    expect(verdicts(p, tag, { b: '1.9' })).toEqual([{ cell_id: 'a', tag: 'OK', height: 2.25 }, { cell_id: 'b', tag: 'OK', height: 1.9 }, { cell_id: 'c', tag: 'REJECT' }]);
   });
 });

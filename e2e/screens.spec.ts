@@ -535,10 +535,13 @@ for (const theme of ['light', 'dark'] as const) test.describe(`hold handover ${t
     await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/hold/custody'); const s = p.getByRole('region', { name: 'Incoming to verify', exact: true });
     await expect(s.locator('[data-held-after]')).toHaveText('PE27 · DEC 04 · Held after C3 at 2.25 mm'); await s.getByRole('button', { name: 'Receive and verify' }).click(); const go = s.getByRole('button', { name: 'Verify and make the packets' }); await expect(go).toBeDisabled();
     await s.getByRole('group', { name: /verified$/ }).nth(4).getByRole('button', { name: 'OK', exact: true }).click(); await expect(s.getByRole('list', { name: 'Changed pieces' }).getByRole('listitem')).toHaveCount(1); await expect(s.locator('li[data-changed]')).toHaveCount(1);
-    await s.getByLabel('Verified ct of the OK pieces').fill('10.1'); await s.getByLabel('Verified ct of the rejected pieces').fill('4'); const d = s.getByRole('group', { name: 'Proposed and verified' });
+    // every OK piece has its height box, filled with the known height; an emptied one holds the save
+    const hts = s.getByRole('textbox', { name: /height \(mm\)/ }); await expect(hts).toHaveCount(5); await expect(hts.first()).toHaveValue('2.25'); await hts.first().fill('');
+    await s.getByLabel('Verified ct of the OK pieces').fill('10.1'); await s.getByLabel('Verified ct of the rejected pieces').fill('4'); await expect(go).toBeDisabled(); await hts.first().fill('2.31'); const d = s.getByRole('group', { name: 'Proposed and verified' });
     await expect(d).toContainText('4 OK · 3 REJECT'); await expect(d).toContainText('5 OK · 2 REJECT'); await expect(d).toContainText('−0.10');
     await s.getByRole('group', { name: 'Box for the OK pieces' }).getByRole('button', { name: /Loading/ }).click(); await readable(p); await shot(p, 'hold-stage2'); await go.click(); await pin(p);
     await expect.poll(() => lastSaved('hold.audit')).toMatchObject({ handover_id: 'ho1', ok_ct: 10.1, reject_ct: 4, ok_box: 'loading', pieces: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ cell_id: `hh${i}`, tag: i <= 5 ? 'OK' : 'REJECT' })) });
+    expect(lastSaved('hold.audit').pieces.map((x: { height?: number }) => x.height ?? null).filter(Boolean)).toHaveLength(5);
   });
   test('verified lot: the diff, and both packet labels print in one tap', async ({ page: p, baseURL }) => {
     await p.addInitScript(() => { window.print = () => { (window as unknown as { printed: number }).printed = ((window as unknown as { printed?: number }).printed ?? 0) + 1; }; });
