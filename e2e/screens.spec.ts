@@ -160,6 +160,20 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     const bar = p.getByRole('region', { name: 'Put the ticked lots in their boxes' }); await expect(bar).toContainText('3 ticked'); await expect(bar).toBeInViewport(); if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/lab-stock-bar-${p.viewportSize()!.width}-${await p.evaluate(() => localStorage.getItem('pearl-theme'))}.png` });
     await bar.getByRole('button', { name: 'Put 3 in their boxes · Admin PIN' }).click(); await typePin(p);
     await expect.poll(() => (lastSaved('box.confirm')?.lots as { key: string; box_id: string }[] | undefined)?.map((l) => `${l.key}>${l.box_id}`).sort()).toEqual(['chocolate:ch101>BOX-1', 'chocolate:ch62>BOX-1', 'packet:PKT-22>BOX-3']); } },
+  // Find CH_1125 (Deenanath, 01-01-2027): the badges counted every row, and a tap on a header did nothing while searching
+  { name: 'lab-stock-find', role: 'admin', path: '/', here: true, act: async (p) => { await labStock(p);
+    const choc = { key: 'chocolate:ch1125', kind: 'chocolate', id: 'ch1125', no: 'CH_1125', batch_id: 'b1125', batch_no: 'P1125', cycle_id: null, machine: 'PE24', run: 'DEC01', pcs: 12, ct: 5.4, hold: null, at: new Date().toISOString(), box_id: null, packet_id: null, packet_no: null, to_box: 'BOX-1', cells: null, blocks: null, seeds: null };
+    await p.route('**/rpc/box_waiting', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify({ ...WAITING, lots: [choc, ...WAITING.lots] }) }));
+    await p.reload(); const lab = p.getByRole('region', { name: 'Lab stock today' }); await expect(lab.locator('[data-lot]')).toHaveCount(7);
+    const box = lab.locator('[data-group="box"]'), head = box.getByRole('button', { name: /^.?To put in a Vault box/ }), find = lab.getByRole('searchbox', { name: 'Find on this screen' });
+    for (const q of ['1125', 'CH_1125']) { await find.fill(q); await expect(head).toContainText('1 of 7'); await expect(head).toHaveAttribute('aria-expanded', 'true'); await expect(box.locator('[data-lot]')).toHaveCount(1); }
+    // a group with no match is not a button, and says so
+    for (const g of ['hold', 'approve', 'nobox', 'ready']) { await expect(lab.locator(`[data-group="${g}"]`)).toContainText('No matches'); await expect(lab.locator(`[data-group="${g}"]`).getByRole('button')).toHaveCount(0); }
+    await head.click(); await expect(box.locator('[data-lot]')).toHaveCount(0); await head.click(); await expect(box.locator('[data-lot]')).toHaveCount(1);
+    await find.fill('zzz'); await expect(lab.getByRole('status').filter({ hasText: 'No matches for zzz' })).toBeVisible(); await expect(head).toHaveCount(0);
+    // cleared: the counts come back and a header folds and opens as before
+    await find.fill(''); await expect(head).toContainText('7'); await expect(box.locator('[data-lot]')).toHaveCount(7); await head.click(); await expect(box.locator('[data-lot]')).toHaveCount(0); await head.click(); await expect(box.locator('[data-lot]')).toHaveCount(7);
+    await find.fill('CH_1125'); await expect(box.locator('[data-lot]')).toHaveCount(1); } },
   // nobody else: not the floor, not the stations, not the Owner (who only looks)
   ...(['operator', 'supervisor', 'laser', 'polish', 'owner'] as const).map((role) => ({ name: `lab-stock-hidden-${role}`, role, path: '/', act: async (p: Page) => { await expect(p.getByRole('heading', { name: /^Good / })).toBeVisible(); await p.waitForTimeout(600);
     await expect(p.getByRole('region', { name: 'Lab stock today' })).toHaveCount(0);
