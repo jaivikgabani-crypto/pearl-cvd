@@ -87,7 +87,7 @@ function LaserInner() {
       </div>
     </Page>);
   if (tab === 'issue') return <Page title="Issue to laser" back={undefined} action={<Button kind="ghost" onClick={close}>Close</Button>}><Issue key={pre ?? 'new'} scan={scan} laser={laser} issuedIds={issuedIds} preselect={pre} batchId={piecesOf} done={close} /></Page>;
-  if (tab === 'transfer') return <Page title="Department transfer" action={<Button kind="ghost" onClick={close}>Close</Button>}><Transfer laser={laser} done={close} /></Page>;
+  if (tab === 'transfer' && can('transfer.dept')) return <Page title="Department transfer" action={<Button kind="ghost" onClick={close}>Close</Button>}><Transfer laser={laser} done={close} /></Page>;
   // chocolates from cycles ended in the last 30 days, not yet issued: waiting for the laser (owner 05-12-2026)
   const open = laser.chocolates.filter((c) => c[10] && !issuedIds.has(c[0]));
   // a chocolate kept in a storage box is stored, not waiting (owner 09-12-2026: only the current ones listed); it is issued by scan / search

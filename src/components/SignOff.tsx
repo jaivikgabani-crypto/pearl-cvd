@@ -2,7 +2,7 @@
 // PIN sign-off for a step or action (replaces paper signatures). Checked on the phone against the cached PIN hash,
 // so it works offline. Optionally lets another person (e.g. supervisor) sign.
 import { type ReactNode, useState } from 'react';
-import { checkPinOffline, triesText } from '@/lib/pin';
+import { checkPinOffline, checkPinOnServer, triesText } from '@/lib/pin';
 import { type BootPerson, useSession } from '@/lib/session';
 import { type Staff, staffOf } from '@/lib/staff';
 import PinPad from './PinPad';
@@ -57,7 +57,8 @@ export default function SignOff({ title, detail, allowOther = false, signer, onS
   if (!usePin && passkey && mayUseBio(passkey, who.id, person.personId))
     return <BioSign title={fullTitle ? title : `${title} · ${who.name}`} detail={detail} who={who} passkey={passkey} onSigned={signed} onPin={() => setUsePin(true)} onCancel={onCancel} />;
   return <PinPad title={fullTitle ? title : `${title} · ${who.name}`} detail={detail} onCancel={onCancel} onSubmit={async (pin) => {
-    const r = await checkPinOffline(who.id, pin, who.pin_hash);
+    const r = !who.pin_hash && who.has_pin ? await checkPinOnServer(who.id, pin) : await checkPinOffline(who.id, pin, who.pin_hash, Date.now(), who.locked_until);
+    if (!r.ok && r.error === 'OFFLINE') return 'This PIN is checked by the server. Check the internet and try again.';
     if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${triesText(r.triesLeft)})` : r.error === 'LOCKED' ? 'Locked for 5 minutes' : 'This person has no PIN yet';
     // the sign-in ends soon (owner 16-12-2026: saves failed on the server with NO_VALID_PERSON_SESSION): this PIN signs in again first
     if (who.id === person.personId && Date.parse(person.expiresAt) - Date.now() < RENEW_MS) { const e = await signInPerson(who, pin); if (e) return e; }

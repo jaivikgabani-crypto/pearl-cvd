@@ -7,6 +7,7 @@ import { mayBoxes } from '@/lib/desk';
 import { KindPill, kindOf, TINT } from '@/components/KindPill';
 import { PeCode } from '@/components/PeCode';
 import { FixPieces } from '@/components/AdminFix';
+import { isOwner } from '@/lib/desk';
 import { isPlainAdmin } from '@/lib/sop';
 import { batchName } from '@/lib/batchName';
 import { announce } from '@/lib/saved';
@@ -152,7 +153,7 @@ function PieceInner() {
     ? <p className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{/NOT_ALLOWED/.test(msg) ? `Could not look up ${q}: switch person once with internet, then try again.` : `Could not look up ${q}: ${msg}`}</p>
     : <p className="mb-3">Nothing found for <b>{q}</b>.</p>}<Link href="/scan" className="underline">Scan again</Link></main>;
   const p = data.piece; const no = p.seed_no ?? p.block_no ?? p.chocolate_no;
-  const canScrap = !!person && can('stock.scrap') && data.type !== 'chocolate'; const fixer = online && isPlainAdmin(person, boot) && !!p.id;
+  const canScrap = !!person && !isOwner(person, boot) && can('stock.scrap') && data.type !== 'chocolate'; const fixer = online && isPlainAdmin(person, boot) && !!p.id;
   return (
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4"
       data-tab-title={[p.short_code, (grown?.machine || grown?.run) ? batchName(grown.machine, grown.run) : p.batch ? batchName(p.batch.machine, p.batch.run ?? p.batch.run_no) : null].filter(Boolean).join(' · ')}>
@@ -223,7 +224,7 @@ function PieceInner() {
       </section>}
 
 
-      {(data.type === 'seed' || data.type === 'block') && !!person && can('stock.purchase') && <section className="rounded-2xl bg-white p-4 shadow-sm">
+      {(data.type === 'seed' || data.type === 'block') && !!person && !isOwner(person, boot) && can('stock.purchase') && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <PhotoInput label={`Add a photo of this ${data.type}`} kind="piece" value={newPh} onChange={setNewPh} />
         {newPh.length > 0 && <button disabled={phBusy} className="mt-2 h-12 w-full rounded-xl btn-liquid font-semibold disabled:opacity-50" onClick={async () => {
           setPhBusy(true); setMsg(null);

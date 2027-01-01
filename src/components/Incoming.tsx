@@ -190,7 +190,7 @@ export default function Incoming({ focus: linked, compact, showOthers, kinds, no
       return { key: h.id, no: l?.no ?? h.ref_no ?? '', hint: l?.hint, facts: `${amount(h)} · ${routeText(handRoute(h))}`, pick: () => go(h) }; }) };
     return { ok: false, text: f.note ?? `${s.said} is not in a lot that waits for a signature.` };
   };
-  const plainAdmin = person.role === 'admin' && !isOwner(person, boot);
+  const plainAdmin = person.role === 'admin' && !isOwner(person, boot); const looks = isOwner(person, boot);   // the owner only looks (0210)
   const run = (kind: string, title: string, payload: Record<string, unknown>, h?: Handover) => gate(title, async () => {
     await act(kind, payload, person.id); setMode(null); if (h) took(h); void reload();
   });
@@ -205,7 +205,7 @@ export default function Incoming({ focus: linked, compact, showOthers, kinds, no
       {!handovers && !compact ? <p className="text-sm text-slate-500">Loading…</p> : !mine.length && !compact ? <p className="text-sm text-slate-500">Nothing waiting for you.</p> : null}
       {order(mine).map((h) => (
         <HandoverItem key={h.id} h={h} found={h.id === focus} open={!compact || h.id === focus || mine.length === 1}>
-          {mode?.id === h.id && mode.m === 'reject' ? (
+          {looks ? null : mode?.id === h.id && mode.m === 'reject' ? (
             <ReasonBox id={`why-${h.id}`} label="What does not match?" placeholder="e.g. 2 pieces missing, carats differ" button="Reject / Mismatch" danger
               onBack={() => setMode(null)} onGo={(why) => run('handover.reject', `Reject ${name(h)}`, { id: h.id, ref_no: h.ref_no, reason: why })} />
           ) : (
@@ -224,19 +224,19 @@ export default function Incoming({ focus: linked, compact, showOthers, kinds, no
       {back.length > 0 && <h2 className="text-[15px] font-semibold text-slate-700">Turned back to polish ({back.length})</h2>}
       {order(back).map((h) => (
         <HandoverItem key={h.id} h={h} found={h.id === focus} open={false}>
-          <div className="mt-3 grid gap-2">
+          {!looks && <div className="mt-3 grid gap-2">
             {mode?.id === h.id && mode.m === 'fix' ? <>
               {mode.why && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><b>Corrected by the admin for polish.</b> Reason: {mode.why}</p>}
               <PolishResend h={h} gate={gate} reason={mode.why} done={() => { setMode(null); void reload(); }} /><Button kind="secondary" onClick={() => setMode(null)}>Close</Button></>
               : person.role === 'polish' ? <Button big onClick={() => setMode({ id: h.id, m: 'fix' })}>Correct & send again</Button>
                 : <><p className="text-sm text-slate-600">Back at polish: polish corrects it and sends it again.</p>
                   <AdminEntry who="polish" link="Polish cannot correct it? Admin entry" onReason={(why) => setMode({ id: h.id, m: 'fix', why })} /></>}
-          </div>
+          </div>}
         </HandoverItem>))}
       {sent.length > 0 && <h2 className="text-[15px] font-semibold text-slate-700">Sent by me ({sent.length})</h2>}
       {order(sent).map((h) => (
         <HandoverItem key={h.id} h={h} found={h.id === focus} open={false}>
-          <div className="mt-3 grid gap-2">
+          {!looks && <div className="mt-3 grid gap-2">
             {h.status === 'rejected' && h.send ? (person.role !== 'laser' && !h.send.outside
               // sent by an admin for the laser: the correction is the laser's too
               ? <p className="text-sm text-slate-600">Back at the laser: the laser corrects it and sends it again.</p>
@@ -245,7 +245,7 @@ export default function Incoming({ focus: linked, compact, showOthers, kinds, no
             : h.status === 'rejected'
               ? <Button kind="secondary" onClick={() => run('handover.resend', `Send ${name(h)} again`, { id: h.id })}>Send again</Button>
               : recallable(h) ? <Button kind="secondary" onClick={() => run('handover.recall', `Recall ${name(h)}`, { id: h.id, ref_no: h.ref_no })}>Recall / Cancel</Button> : null}
-          </div>
+          </div>}
         </HandoverItem>))}
       {(showOthers || plainAdmin) && others.filter((h) => h.status !== 'rejected').length > 0 && (
         <>

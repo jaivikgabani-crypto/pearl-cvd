@@ -55,6 +55,7 @@ function BatchInner() {
   const wait = floor?.batches?.find((b) => b.id === id) ?? null;   // waiting for a machine (owner 03-12-2026)
   const bat = m?.batch ?? wait;
   const { can, person } = useSession(); const { made } = useBatchMade(id || null);
+  const work = (code: string) => !isOwner(person, boot) && can(code);   // the owner only looks (0210): no work buttons; `can` still opens what is only read
   const free = (floor?.machines ?? []).filter((x) => x.state === 'available' && (!x.batch || x.batch.id === id)).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
   const [d, setD] = useState<Detail | null | undefined>(() => memGet<Detail>(`batch_detail:${id}`)); const [urls, setUrls] = useState<Record<string, string>>(() => keptUrls(id) ?? {}); const [all, setAll] = useState(false);
   const [signed, setSigned] = useState(() => !!keptUrls(id)); const ready = galleryNow(`batch:${id}`);   // the photos read ahead on the Batches / Machines board
@@ -137,7 +138,7 @@ function BatchInner() {
         onClick={() => offerCrop({ batchId: id, batchNo: d?.batch_no ?? null, hint: bat ? batchHint(bat, m) : { kind: 'batch', machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo }, machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo, photos: cropable })}>
         ✂ Crop blocks from a photo</button>}
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
-      <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} laserJob={job?.dept === 'laser' ? job.id : null} />
+      <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={work} laserJob={job?.dept === 'laser' ? job.id : null} />
 
       {/* at the laser or polish: machine, processes, target height, remarks (owner 25-12-2026) */}
       {job && <OpenJobCard j={job} seed={id} />}
@@ -171,7 +172,7 @@ function BatchInner() {
           <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between px-4 font-semibold">
             <span>Pieces ({inMachine.length})</span><span className="text-slate-500 group-open:rotate-90">›</span></summary>
           {/* Bulk Import Images (owner 20-12-2026): 1.jpg … go on piece #1 … as B-PE04-MAY01-26-01.jpg, saved on each piece (piece_add_photos) */}
-          {online && can('stock.purchase') && inMachine.some((p) => cellId.get(p.cell_no)) && <div className="border-t border-slate-100 px-4 py-3">
+          {online && work('stock.purchase') && inMachine.some((p) => cellId.get(p.cell_no)) && <div className="border-t border-slate-100 px-4 py-3">
             <BulkImages hint="Each photo is saved on its piece (piece page)."
               targets={inMachine.filter((p) => cellId.get(p.cell_no)).map((p) => ({ key: String(p.cell_no), no: p.cell_no, code: p.no ?? String(p.cell_no), label: p.no ?? undefined,
                 name: mc || runNo ? standardName('B', mc, runNo?.replace(/^.*\//, ''), String(p.cell_no).padStart(2, '0')) : standardName(batchNo, String(p.cell_no).padStart(2, '0')) }))}
@@ -198,7 +199,7 @@ function BatchInner() {
       {id && <FromPackets id={id} online={online} />}
 
       {/* 5. every cycle of this run: Kodllin, paper sheet and this app (owner 24-12-2026) */}
-      <RunHistory type="batch" id={id} pieces={inMachine.length || bat?.total_pieces} canLink={can('floor.load_batch')} canSheet={person?.role === 'admin'} />
+      <RunHistory type="batch" id={id} pieces={inMachine.length || bat?.total_pieces} canLink={work('floor.load_batch')} canSheet={person?.role === 'admin'} />
 
       {/* every laser and polish pass with ct and height off (0173) */}
       <Passes type="batch" id={id} folded />
@@ -211,8 +212,8 @@ function BatchInner() {
         {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}
         {/* only when this batch has pieces in the hold box (owner 16-12-2026); /hold itself stays under More */}
         {held > 0 && can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box ({held} held)</a>}
-        {held > 0 && (can('admin.manage') || can('floor.start_cycle')) && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold/custody">Hand over held pieces</a>}
-        {wait && wait.cycles_done > 0 && !wait.last_cycle?.is_final && !wait.last_cycle?.final_pending && (wait.route?.at ?? 'lab') === 'lab' && can('final.record') && <FinishBatch b={wait} />}
+        {held > 0 && (can('admin.manage') || work('floor.start_cycle')) && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold/custody">Hand over held pieces</a>}
+        {wait && wait.cycles_done > 0 && !wait.last_cycle?.is_final && !wait.last_cycle?.final_pending && (wait.route?.at ?? 'lab') === 'lab' && work('final.record') && <FinishBatch b={wait} />}
       </div>
       <LeakHistory batchId={id} title="Leak tests · this batch" />
       <KodllinRecord type="batch" id={id} />

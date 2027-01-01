@@ -1128,3 +1128,11 @@ for (const theme of ['light', 'dark'] as const) test.describe(`trial-run rejects
     await fine(p, 'laser-issue-trial');
   });
 });
+
+// 0210: the owner only looks
+for (const theme of ['light', 'dark'] as const) test(`the owner gets no admin forms or department transfer · ${theme}`, async ({ page: p, baseURL }) => {
+  await mockServer(p, baseURL!); await openAs(p, 'owner', theme, '/admin?tab=reasons');
+  await expect(p.getByRole('note', { name: 'Only to look at' })).toBeVisible(); await expect(p.getByRole('button', { name: '+ Add reason' })).toHaveCount(0);
+  await p.goto('/admin?tab=utilities'); await expect(p.getByRole('note', { name: 'Only to look at' })).toBeVisible(); await expect(p.getByRole('button', { name: '+ New reading form' })).toHaveCount(0);
+  await p.goto('/laser?tab=transfer'); await expect(p.getByRole('heading', { name: 'Department transfer' })).toHaveCount(0);
+});
