@@ -60,7 +60,7 @@ begin
     l := pg_temp.lot(s_sup, (array['PE07', 'PE08', 'PE09', 'PE10'])[i], i, 'pieces'); j := (l->>'batch')::uuid;
     select array_agg(id order by cell_no), array_agg(coalesce(block_id, seed_id) order by cell_no) into c, pz from batch_cells where batch_id = j;
     for n in 1..3 loop
-      r := pg_temp.send(s_sup, 'batch.pieces', jsonb_build_object('op', 'hold', 'batch_id', j, 'cell_id', c[n], 'reason', case when (cardinality(cells) + n) % 2 = 0 then 'REJECT · crack' else 'OK · thin' end));
+      r := pg_temp.send(s_sup, 'batch.pieces', jsonb_build_object('op', 'hold', 'batch_id', j, 'cell_id', c[n], 'reason', case when (cardinality(cells) + n) % 2 = 0 then 'REJECT · crack' else 'OK · thin' end), '2 hours');   -- held before it is verified
       if r->>'status' <> 'applied' then raise exception 'hold: %', r; end if;
     end loop;
     cells := cells || c[1:3]; pcs := pcs || pz[1:3];
@@ -86,7 +86,8 @@ begin
   r2 := pg_temp.send(s_op, 'hold.handover', jsonb_build_object('handover_id', gen_random_uuid(), 'pieces', pg_temp.split(cells[8:8], 1)));
   if r->>'status' <> 'applied' and r2->>'error' like 'WEIGHT_REQUIRED%' then passed := passed + 1; else failed := failed || ('A4 ' || r::text || r2::text); end if;
   -- A5 stage 2 is not for the floor: operator, Shift Incharge, and an operator carrying an Admin's "signed_by"
-  a := jsonb_build_object('handover_id', h1, 'pieces', pg_temp.split(cells[1:7], 5), 'ok_ct', 10.1, 'reject_ct', 4, 'ok_packet_id', okp, 'reject_packet_id', rjp);
+  -- 0211: every piece carries a height; the server keeps it for the OK ones only
+  a := jsonb_build_object('handover_id', h1, 'pieces', (select jsonb_agg(e || '{"height":2.35}') from jsonb_array_elements(pg_temp.split(cells[1:7], 5)) e), 'ok_ct', 10.1, 'reject_ct', 4, 'ok_packet_id', okp, 'reject_packet_id', rjp);
   r := pg_temp.send(s_op, 'hold.audit', a); r2 := pg_temp.send(s_sup, 'hold.audit', a);
   txt := r->>'error' || ' / ' || (r2->>'error');
   r := pg_temp.send(s_op, 'hold.audit', a || jsonb_build_object('signed_by', p_adm));
@@ -103,12 +104,20 @@ begin
   r2 := pg_temp.send(s_adm, 'hold.audit', a - 'reject_ct');
   if r->>'error' like 'PIECES_DO_NOT_MATCH%' and r2->>'error' like 'WEIGHT_REQUIRED%' and not exists (select 1 from storage_boxes where id in (okp, rjp)) then passed := passed + 1; else failed := failed || ('A7 ' || r::text || r2::text); end if;
 
+  -- H3 a height that cannot be right is refused and nothing is made
+  r := pg_temp.send(s_adm, 'hold.audit', a || jsonb_build_object('pieces', (select jsonb_agg(e || '{"height":500}') from jsonb_array_elements(pg_temp.split(cells[1:7], 5)) e)));
+  if r->>'error' like 'BAD_HEIGHT%' and not exists (select 1 from storage_boxes where id in (okp, rjp)) and (select status = 'pending' from hold_handovers where id = h1) then passed := passed + 1; else failed := failed || ('H3 ' || r::text); end if;
+
   -- V1 stage 2: the Admin verifies 5 OK + 2 REJECT; two packets, OK in BOX-4, REJECT in BOX-3, no piece left out
   r := pg_temp.send(s_adm, 'hold.audit', a);
   if r->>'status' = 'applied' and (select box_role from storage_boxes where id = (select in_box_id from storage_boxes where id = okp)) = 'ok'
      and (select box_role from storage_boxes where id = (select in_box_id from storage_boxes where id = rjp)) = 'reject'
      and (select count(*) from blocks where box_id = okp) = 5 and (select count(*) from blocks where box_id = rjp) = 2
      and (select name like 'OK · %(5 pcs)' from storage_boxes where id = okp) and (select name like 'REJECT · %(2 pcs)' from storage_boxes where id = rjp) then passed := passed + 1; else failed := failed || ('V1 ' || r::text); end if;
+  -- H4 the verified height is the OK pieces' own now (stock, the held cell, the record); a rejected piece keeps its own
+  if (select count(*) from blocks where id = any(pcs[1:5]) and height = 2.35) = 5 and not exists (select 1 from blocks where id = any(pcs[6:7]) and height = 2.35)
+     and cell_latest_height(cells[1]) = 2.35 and (select count(*) filter (where final_height = 2.35) = 5 and count(*) filter (where final_height is null) = 2 and count(*) filter (where height = 2.35) = 0 from hold_handover_pieces where handover_id = h1)
+    then passed := passed + 1; else failed := failed || ('H4 ' || (select jsonb_agg(to_jsonb(x))::text from hold_handover_pieces x where handover_id = h1)); end if;
   -- V2 stage 1 is as it was; stage 2 is beside it, with the one change
   if s1 = (select to_jsonb(h) - array['status', 'verified_by', 'verified_at', 'ok_ct', 'reject_ct', 'verify_note', 'packets'] from hold_handovers h where id = h1)
      and (select status = 'verified' and verified_by = p_adm and ok_ct = 10.1 and reject_ct = 4 from hold_handovers where id = h1)
@@ -160,7 +169,8 @@ begin
   r := pg_temp.send(s_op, 'hold.handover', jsonb_build_object('handover_id', h3, 'ct', 4, 'pieces', pg_temp.split(cells[8:9], 2)));
   okp := gen_random_uuid();
   r := pg_temp.send(s_own, 'hold.audit', jsonb_build_object('handover_id', h3, 'pieces', pg_temp.split(cells[8:9], 2), 'ok_ct', 3.9, 'ok_box', 'loading', 'ok_packet_id', okp));
-  if r->>'status' = 'applied' and (select in_box_id = bx5 from storage_boxes where id = okp) and (select jsonb_array_length(packets) = 1 and reject_ct is null from hold_handovers where id = h3) then passed := passed + 1; else failed := failed || ('B1 ' || r::text); end if;
+  if r->>'status' = 'applied' and (select in_box_id = bx5 from storage_boxes where id = okp) and (select jsonb_array_length(packets) = 1 and reject_ct is null from hold_handovers where id = h3)
+     and (select name like 'OK · % C1 (2 pcs)' from storage_boxes where id = okp) then passed := passed + 1; else failed := failed || ('B1 ' || r::text); end if;
   -- B2 pieces that are one whole packet already keep that packet (and its number); it moves to the box of the verdict
   pz := array[pcs[10], pcs[11]]; rjp := gen_random_uuid();
   r := pg_temp.send(s_adm, 'box.create', jsonb_build_object('box_id', rjp, 'purpose', 'packet', 'site_id', masma, 'name', 'OK · tray', 'block_ids', to_jsonb(pz), 'signed_by', p_adm));
