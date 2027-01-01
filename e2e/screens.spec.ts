@@ -564,6 +564,14 @@ test.describe('hold label, mixed runs and a long reason', () => {
     await openAs(p, 'admin', 'light', '/packet?no=PKT-30&print=label'); await expect(p.locator('.label')).toContainText('Mixed · max C3'); await expect(p.locator('.label')).toContainText('Reason: polycrystalline');
     await label(p, 'hold-label-mixed', 'blocks', 1);
   });
+  // 0212 audit: the fullest REJECT label (mixed runs, both machines in the code, two long reasons) still fits the Brother roll
+  test('the fullest REJECT label stays on the label', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!);
+    const ran = (machine: string, cycle: number) => ({ machine, first_machine: 'PE22', run: 'NOV03-26', cycle, trial: false });
+    await rpc(p, 'hold_packet_tags', [{ ran: ran('PE20', 12), height: 12.25, why: 'polycrystalline growth on the whole edge and corner' }, { ran: ran('PE27', 11), height: 12.35, why: 'deep inclusion near the corner, cracked underneath' }]);
+    await openAs(p, 'admin', 'light', '/packet?no=PKT-22&print=label'); await expect(p.locator('.label')).toContainText('REJECT'); await expect(p.locator('.label')).toContainText('Reason: polycrystalline');
+    await label(p, 'hold-label-reject', 'blocks', 1);
+  });
 });
 test.describe('sends', () => {
   test.use(SIZES.phone);

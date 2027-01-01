@@ -3,6 +3,7 @@
 import { poll } from './shared';
 import { isOwner } from './desk';
 import { setRecipeOwner, watchLock } from './recipeLock';
+import { setDraftOwner } from './drafts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { kvGet, kvSet } from './db';
 import { counts, enqueue, flush, uuid } from './outbox';
@@ -315,6 +316,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // 0193: recipes stay hidden from an Owner until the Authenticator code; said while drawing, so no first screen shows them
   const ownerId = person && isOwner(person, boot) ? person.personId : null;
   setRecipeOwner(ownerId);
+  setDraftOwner(person?.personId ?? null);
   useEffect(() => (ownerId ? watchLock(ownerId) : undefined), [ownerId]);
   const bioReady = armed && boot?.device.mode === 'personal';
   const value = useMemo<Ctx>(() => ({ ready, signedIn, boot, person, online, bootError, signInDevice, signOutDevice, signInPerson, setFirstPin, signOutPerson, refreshBoot, syncNow, can, passkey, bioReady, setPasskey, signInPasskey, renewPasskey, pinSignIn }),

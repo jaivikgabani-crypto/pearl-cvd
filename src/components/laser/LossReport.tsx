@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { jobName } from '@/lib/batchName';
+import { csvCell } from '@/lib/csv';
 
 interface G { operation: string; to: string; piece_type: string; pieces: number; in: number; out: number }
 interface J { job_no: string; operation: string; status: string; issued_at: string; to: string; outside: boolean; machines?: string[]; pieces: number; in: number | null; out: number | null; loss: number | null; loss_pct: number | null; charge: number | null; challan_no: string | null; names?: { machine: string | null; run: string | null }[] }
-const day = (d: Date) => d.toISOString().slice(0, 10);
+const day = (d: Date) => new Date(+d + 19_800_000).toISOString().slice(0, 10);   // the factory's day (IST)
 const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 export default function LossReport() {
@@ -16,7 +17,7 @@ export default function LossReport() {
   useEffect(() => { if (online) void supabase().rpc('laser_loss_report', { p_from: from, p_to: to }).then(({ data: d }) => setData(d as typeof data)); }, [from, to, online]);
   if (!online) return <p>The loss report needs internet.</p>;
   const csv = 'job,operation,status,issued,to,outside,machines,pieces,in_ct,out_ct,loss_ct,loss_pct,charge,challan\n' + (data?.jobs ?? []).map((j) =>
-    [j.job_no, j.operation, j.status, t(j.issued_at), j.to, j.outside, (j.machines ?? []).join(' + '), j.pieces, j.in, j.out, j.loss, j.loss_pct, j.charge, j.challan_no].map((v) => `"${v ?? ''}"`).join(',')).join('\n');
+    [j.job_no, j.operation, j.status, t(j.issued_at), j.to, j.outside, (j.machines ?? []).join(' + '), j.pieces, j.in, j.out, j.loss, j.loss_pct, j.charge, j.challan_no].map(csvCell).join(',')).join('\n');
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">

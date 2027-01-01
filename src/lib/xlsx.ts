@@ -101,7 +101,7 @@ const tText = (xml: string) => [...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/
 
 /** Rows of the first data sheet of an .xlsx (a sheet called Instructions is skipped). Every cell as text. */
 export async function readXlsxRows(buf: ArrayBuffer | Uint8Array): Promise<string[][]> {
-  const files = new Map((await readZip(buf)).map((f) => [f.name.replace(/^\//, ''), new TextDecoder().decode(f.data)]));
+  const files = new Map((await readZip(buf, 60 * 1024 * 1024)).map((f) => [f.name.replace(/^\//, ''), new TextDecoder().decode(f.data)]));
   const wb = files.get('xl/workbook.xml') ?? ''; const rels = files.get('xl/_rels/workbook.xml.rels') ?? '';
   const target = (id: string) => rels.match(new RegExp(`<Relationship[^>]*Id="${id}"[^>]*Target="([^"]+)"`))?.[1] ?? rels.match(new RegExp(`<Relationship[^>]*Target="([^"]+)"[^>]*Id="${id}"`))?.[1];
   const sheets = [...wb.matchAll(/<sheet\b[^>]*>/g)].map((m) => ({ name: unesc(m[0].match(/name="([^"]*)"/)?.[1] ?? ''), id: m[0].match(/r:id="([^"]+)"/)?.[1] ?? '' }));
@@ -115,6 +115,7 @@ export async function readXlsxRows(buf: ArrayBuffer | Uint8Array): Promise<strin
     for (const cm of (rm[1] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const attrs = cm[1]; const body = cm[2] ?? ''; const ref = attrs.match(/r="([A-Z]+\d+)"/)?.[1]; const ty = attrs.match(/t="(\w+)"/)?.[1];
       const ci = ref ? colIndex(ref) : next; next = ci + 1;
+      if (ci >= 16_384) continue;   // Excel's last column: a made-up reference must not fill the memory
       const v = body.match(/<v>([\s\S]*?)<\/v>/)?.[1];
       const val = ty === 's' ? shared[Number(v)] ?? '' : ty === 'inlineStr' ? tText(body) : ty === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : unesc(v ?? '');
       while (r.length < ci) r.push(''); r[ci] = val;

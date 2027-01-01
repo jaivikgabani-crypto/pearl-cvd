@@ -19,6 +19,7 @@ import { PURCHASE_COLS, purchaseTemplate } from '@/lib/templates';
 import { downloadTemplate, parseSheetDate, parseSizeGroup, readTableFile, rowsByHeader } from '@/lib/xlsx';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BAD_NUMBER, badNumber } from '@/lib/floor';
 import { type SizeBand, sizeBandForHeight } from '@/lib/ids';
 import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
@@ -162,6 +163,7 @@ export default function Purchase() {
       if (allPhotos.length) {   // the purchase is saved online: upload the photos first so the server copy is complete
         if (!(await ensurePhotosUploaded(allPhotos.map((x) => x.id)))) { setBusy(false); return setErr("Photo couldn't upload — check Wi-Fi and tap Save again."); }
       }
+      if (badNumber(p)) { setBusy(false); return setErr(BAD_NUMBER); }
       const { data, error } = await supabase().rpc('create_purchase', { p: cleanIds(p) });
       setBusy(false);
       if (error) return setErr(error.message.replace(/_/g, ' '));

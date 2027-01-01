@@ -44,7 +44,7 @@ export default function Scanner({ onCode, paused = false, className = '', onNoCa
       try {
         void warmScanner();
         stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
-        if (stop || !video.current) return;
+        if (stop || !video.current) { stream.getTracks().forEach((t) => t.stop()); return; }   // closed while the phone was still asking
         const track = stream.getVideoTracks()[0]; trackRef.current = track;
         const caps = (track.getCapabilities?.() ?? {}) as { focusMode?: string[]; torch?: boolean };
         if (caps.focusMode?.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => {});

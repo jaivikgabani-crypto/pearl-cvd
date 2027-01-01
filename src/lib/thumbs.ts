@@ -20,6 +20,7 @@ const newestFirst = (a: PhotoRow, b: PhotoRow) => String(b.taken_at).localeCompa
 
 const rowsCache = new Map<string, PhotoRow[]>();          // `${kind}:${id}` → its photos, newest first
 const urlCache = new Map<string, string | null>();        // `${kind}:${id}` → signed preview of the newest, or null (no photo)
+const signedAt = new Map<string, number>(); const URL_MS = 50 * 60_000;   // signed links live an hour: a phone left open asks again
 const coverCache = new Map<string, { path: string; kind: string; cycle_no: number | null }>();   // `batch:${id}` → what its cover shows
 const revs = new Map<string, string>();                   // `batch:${id}` → the state (stage, cycles) its cover was asked for
 const listeners = new Map<string, Set<() => void>>();
@@ -89,7 +90,7 @@ async function flush() {
     for (const [id, c] of Object.entries(_covers ?? {})) if (path[id]) coverCache.set(`batch:${id}`, { ...c, path: path[id] });
     const first = new Map(keys.map((k) => [k, path[k.slice(k.indexOf(':') + 1)] ?? null]));
     const signed = await photoLinks([...new Set([...first.values()].filter((p): p is string => !!p))]);
-    for (const k of keys) { const p = first.get(k); urlCache.set(k, p ? signed[p] ?? null : null); }
+    for (const k of keys) { const p = first.get(k); urlCache.set(k, p ? signed[p] ?? null : null); signedAt.set(k, Date.now()); }
   } catch {
     for (const k of keys) urlCache.set(k, null);   // a failed lookup shows no photo; asked again after a minute
     setTimeout(() => { for (const k of keys) urlCache.delete(k); }, 60_000);
@@ -119,7 +120,8 @@ export function useThumb(kind: ThumbKind, id: string | null | undefined, rev?: s
     if (!listeners.has(key)) listeners.set(key, new Set());
     listeners.get(key)!.add(f);
     if (rev !== undefined && navigator.onLine) { if (revs.has(key) && revs.get(key) !== rev) urlCache.delete(key); revs.set(key, rev); }
-    if (!urlCache.has(key) && navigator.onLine) { queue.add(key); timer ??= setTimeout(() => void flush(), 30); }
+    const stale = urlCache.has(key) && Date.now() - (signedAt.get(key) ?? Date.now()) > URL_MS;
+    if ((stale || !urlCache.has(key)) && navigator.onLine) { queue.add(key); timer ??= setTimeout(() => void flush(), 30); }
     return () => { listeners.get(key)?.delete(f); };
   }, [key, rev]);
   if (!key) return null;
@@ -187,4 +189,4 @@ export function useGallery(kind: ThumbKind, id: string | null | undefined): Gall
 }
 
 /** tests only */
-export function _resetThumbsForTests() { rowsCache.clear(); urlCache.clear(); coverCache.clear(); revs.clear(); listeners.clear(); galleries.clear(); queue = new Set(); timer = null; }
+export function _resetThumbsForTests() { rowsCache.clear(); urlCache.clear(); signedAt.clear(); coverCache.clear(); revs.clear(); listeners.clear(); galleries.clear(); queue = new Set(); timer = null; }
