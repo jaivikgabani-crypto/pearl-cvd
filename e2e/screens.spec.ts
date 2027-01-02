@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test, type Locator } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
+import { canContinue } from '../src/lib/floor';
 import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, LASER, POLISH, PACKED, WAITING, YY } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
@@ -1230,5 +1231,28 @@ for (const theme of ['light', 'dark'] as const) test.describe(`send a whole box 
     await mockServer(p, baseURL!); await rpc(p, 'box_send_preview', plan()); await rpc(p, 'box_send_boxes', [{ id: 'BOX-1', box_no: 'BOX-1', name: 'Hold for Laser', role: 'hold_laser', pcs: 2 }]);
     await openAs(p, 'admin', theme, '/batch?id=b6'); const s = p.getByRole('region', { name: 'In boxes' }); await expect(s).toContainText('2 pcs of this batch'); await s.scrollIntoViewIfNeeded(); await readable(p);
     await s.getByRole('link', { name: 'Send BOX-1 to Polish' }).click(); await expect(p.getByRole('dialog', { name: 'Send BOX-1 to Polish' })).toContainText('6.40 ct');
+  });
+});
+
+// 0214: the next cycle in one tap, and a piece that is already in the run is said so, never "not available"
+for (const theme of ['light', 'dark'] as const) test.describe(`same pieces again ${theme}`, () => {
+  test.use(SIZES.phone);
+  const b6 = () => (FLOOR.batches as unknown as { id: string; cells: { piece_no: string }[] }[]).find((b) => b.id === 'b6')!;
+  test('one tap from the batch puts its pieces on the holder', async ({ page: p, baseURL }) => {
+    // a waiting batch with a finished cycle, as the app itself decides
+    const w = (FLOOR.batches as unknown as (Parameters<typeof canContinue>[0] & { id: string; continued?: unknown })[]).find((b) => canContinue(b) && !b.continued && (b.cells ?? []).length > 0 && (b.cells ?? []).every((c) => c.piece_id))!;
+    const n = w.cells!.length;
+    await mockServer(p, baseURL!); await openAs(p, 'admin', theme, `/batch?id=${w.id}`);
+    await p.getByRole('link', { name: new RegExp(`^Cycle \\d+: same pieces \\(${n}\\)$`) }).click();
+    await expect(p).toHaveURL(new RegExp(`continue=${w.id}`)); await expect(p.getByRole('textbox', { name: /^Piece \d+ .*height/i })).toHaveCount(n);
+    await none(p, /not available|is not free/i); expect(lastSaved('batch.next'), 'nothing saved before the PIN').toBeUndefined();
+  });
+  test('a piece of the run asked for again: already in this run', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/batch?id=b6');
+    await p.getByRole('button', { name: /^Empty place/ }).first().click(); const d = p.getByRole('dialog');
+    await d.getByRole('button', { name: 'Type / Search' }).click(); await d.getByRole('searchbox', { name: 'Search pieces' }).fill(b6().cells[0].piece_no);
+    await expect(d.getByRole('status').filter({ hasText: 'is already in this run: nothing to add' })).toBeVisible(); await expect(d.getByText('No available piece matches.')).toHaveCount(0);
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+    expect(lastSaved('batch.pieces')).toBeUndefined();
   });
 });

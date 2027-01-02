@@ -468,8 +468,8 @@ type Kind = 'all' | 'seed' | 'block';
  *  Owner 16-12-2026: it opens with the keyboard closed (the keyboard comes only when the search box is tapped), the live grid (`map`)
  *  stays in view at the top, a filter bar (size · height · type) lists matching pieces lowest first without typing, and the page
  *  behind keeps its scroll position. It is a dialog: typing in it never scrolls the grid page behind it. */
-export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin: h0 = '', hMax: h1 = '', seedSize, note, map, cover, title }: { pieces: Pieces | null; used: Set<string>;
-  onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number; hMin?: string; hMax?: string; seedSize?: number; note?: string | null; map?: ReactNode; /** live deposition line (Make a batch) */ cover?: ReactNode; /** instead of "Cell 4: which piece?" */ title?: string }) {
+export function PiecePicker({ pieces, used, inRun, onPick, onClose, cellNo, hMin: h0 = '', hMax: h1 = '', seedSize, note, map, cover, title }: { pieces: Pieces | null; used: Set<string>;
+  onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number; hMin?: string; hMax?: string; seedSize?: number; note?: string | null; map?: ReactNode; /** live deposition line (Make a batch) */ cover?: ReactNode; /** instead of "Cell 4: which piece?" */ title?: string; /** a batch's own pieces: asking for one again is "already in this run", never "not available" */ inRun?: { piece_no: string; barcode?: string | null }[] }) {
   const head = title ?? `Cell ${cellNo}: which piece?`; const { fromReject } = useBatchBoxes(null);
   const [own, setOwn] = useState({ hMin: h0, hMax: h1, kind: 'all' as Kind });
   const { hMin, setHMin, hMax, setHMax, kind, setKind } = { ...own, setHMin: (v: string) => setOwn((o) => ({ ...o, hMin: v })),
@@ -507,6 +507,14 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin: h0 = 
     const b = hit(pieces?.blocks ?? []); if (b) return ['block', b] as const;
     const sd = hit(pieces?.seeds ?? []); return sd ? (['seed', sd] as const) : null;
   };
+  /** the number of the piece asked for, when it is already there: nothing to add, and that is not an error */
+  const there = (raw: string) => {
+    const qq = normalizeScan(raw); if (!qq) return null; const code = fromShortCode(qq);
+    return [...(pieces?.blocks ?? []), ...(pieces?.seeds ?? [])].find((r) => used.has(r[0]) && (r[2] === qq || r[2] === code || r[1] === qq))?.[1]
+      ?? inRun?.find((c) => c.piece_no === qq || (!!c.barcode && (c.barcode === qq || c.barcode === code)))?.piece_no ?? null;
+  };
+  const already = (no: string) => <p role="status" className="mt-2 rounded-lg bg-emerald-50 px-2.5 py-2 text-sm font-medium text-emerald-900"><PeCode no={no} /> is already {inRun ? 'in this run' : 'on the holder'}: nothing to add.</p>;
+  const [scanned, setScanned] = useState<string | null>(null);
   const tab = (on: boolean) => `min-h-11 flex-1 rounded-lg text-sm font-semibold ${on ? 'ui-picked' : 'text-slate-700'}`;
   const chip = (on: boolean) => `min-h-10 shrink-0 rounded-full border px-3 text-sm font-medium ${on ? 'ui-picked' : 'border-slate-300 text-slate-700'}`;
   const hBox = 'h-10 w-16 shrink-0 rounded-lg border border-slate-300 bg-white px-2 text-sm';
@@ -525,7 +533,8 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin: h0 = 
           <button type="button" aria-pressed={mode === 'scan'} onClick={() => setMode('scan')} className={tab(mode === 'scan')}>Scan QR</button>
         </div>
         {mode === 'scan' ? <>
-          <Scanner onNoCamera={() => setMode('type')} onCode={(c) => { const h = byCode(c); setScanMsg(h ? null : `${c}: not an available piece`); if (h) pick(h[0], h[1]); return { ok: !!h }; }} />
+          <Scanner onNoCamera={() => setMode('type')} onCode={(c) => { const h = byCode(c); const was = h ? null : there(c); setScanned(was); setScanMsg(h || was ? null : `${c}: not an available piece`); if (h) pick(h[0], h[1]); return { ok: !!h || !!was }; }} />
+          {scanned && already(scanned)}
           {scanMsg && <p role="alert" className="mt-2 text-sm font-medium text-amber-800">{scanMsg}</p>}
         </> : <>
           <input ref={ref} className="h-12 w-full shrink-0 rounded-xl border border-slate-300 px-3 text-lg" type="search" enterKeyHint="search"
@@ -552,7 +561,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin: h0 = 
                 <span className="block text-xs text-slate-600">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm{r[10] ? ` · ${r[10]}` : ''}</span>
                 {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}{fromReject(r[0]) && <span className="mt-0.5 block text-xs font-semibold text-amber-800">{TRIAL_FROM_REJECT}</span>}</span></button>
                 <PhotoPeek kind={t} id={r[0]} label={peShown(r[1]).code} /></li>))}
-            {!results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
+            {!results.length && pieces && <li className="py-4 text-sm text-slate-500">{there(q) ? already(there(q)!) : 'No available piece matches.'}</li>}
           </ul>
         </>}
     </Sheet>

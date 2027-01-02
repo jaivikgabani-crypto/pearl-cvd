@@ -3,6 +3,9 @@
 -- The send itself is the ordinary laser.issue / polish.issue, composed HERE from what is in the box, so every rule of those
 -- saves holds (rights, station locks, weight, trial runs, hand-over to the receiver, box ledger, new numbers).
 -- Save kind 'vault.send' (not 'box.*': box_after keeps that prefix for saves that move stock between boxes).
+-- Also here (CTO 02-01-2027): adding a piece that is ALREADY in the run again does nothing and succeeds, in batch.pieces (add) and
+-- batch.next (add). Before, batch.pieces refused it (PIECE_NOT_AVAILABLE … is in_batch) and batch.next took it out of its own
+-- batch and put it back, writing a hold event and taking its weight off the typed total.
 create or replace function pg_temp.patch(p_fn regprocedure, p_mark text, p_old text, p_new text) returns void language plpgsql as $$
 declare d text := pg_get_functiondef(p_fn);
 begin
@@ -188,6 +191,24 @@ select pg_temp.patch('public.sync_required_permission(text)', $m$'vault.send'$m$
 select pg_temp.patch('public.sync_apply(text,jsonb,timestamptz)', 'box_send(p, p_at)', $q$  if p_kind = 'box.check' then return box_check(p, p_at); end if;$q$,
 $q$  if p_kind = 'vault.send' then return box_send(p, p_at); end if;   -- 0214: a whole box to the laser or to polish
   if p_kind = 'box.check' then return box_check(p, p_at); end if;$q$);
+
+-- ── a piece already in the run, added again: nothing to do (never "not available") ──
+-- batch.pieces: only a piece that is out on this run (in_batch / at laser / at polish); one back in stock is put on again as before
+select pg_temp.patch('public.batch_pieces(jsonb,timestamptz)', '0214 already in the run',
+$q$  if exists (select 1 from cycles where batch_id = b.id and status = 'running' and deleted_at is null) then raise exception 'BATCH_IS_GROWING$q$,
+$q$  if op = 'add' then   -- 0214 already in the run
+    select c.id into v_new from batch_cells c where c.batch_id = b.id and coalesce(c.seed_id, c.block_id) = v_piece and c.held_at_cycle is null and c.deleted_at is null
+       and coalesce((select status::text from blocks where id = v_piece), (select status::text from seeds where id = v_piece)) in ('in_batch', 'at_laser', 'at_polish');
+    if v_new is not null then return jsonb_build_object('batch_id', b.id, 'op', op, 'cell_id', v_new, 'already', true,
+      'pieces', (select count(*) from batch_cells c where c.batch_id = b.id and c.held_at_cycle is null and c.deleted_at is null)); end if;
+  end if;
+  if exists (select 1 from cycles where batch_id = b.id and status = 'running' and deleted_at is null) then raise exception 'BATCH_IS_GROWING$q$);
+-- batch.next: a piece with a live place in this batch stays on it, so it is dropped from "add"
+select pg_temp.patch('public.batch_next(jsonb,timestamptz)', '0214 already in the run',
+$q$  v_next := lc.cycle_no + 1;$q$,
+$q$  adds := coalesce((select jsonb_agg(y) from jsonb_array_elements(adds) y where not exists (   -- 0214 already in the run
+    select 1 from batch_cells c where c.batch_id = b.id and coalesce(c.seed_id, c.block_id) = (y->>'piece_id')::uuid and c.held_at_cycle is null and c.deleted_at is null)), '[]'::jsonb);
+  v_next := lc.cycle_no + 1;$q$);
 
 -- ── rights: the screens read the three functions; everything else only inside a save ──
 do $$ declare f record; r text; begin
