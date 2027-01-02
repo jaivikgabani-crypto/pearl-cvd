@@ -195,3 +195,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2027-01-02 BOX-5 send fix: lots between cycles now go, one job per batch (0215, not applied).
 2027-01-02 One-off: P1174 + PKT-72 renamed PE04 AUG-02-26 -> PE14 AUG-02-26 (names only).
 2027-01-02 One-off: P1098, P1038, P1043, P1029 staged for their next cycle (weights, heights, rows); PJ/0038 received.
+2027-01-02 One-off: P1016 (PE26 AUG02-26) ready for C2, 7 pcs in new PKT-74 (BOX-5), 3 held in PKT-9 (BOX-1).
