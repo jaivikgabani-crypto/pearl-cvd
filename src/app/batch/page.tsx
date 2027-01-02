@@ -25,6 +25,7 @@ import { SeedStartLine, useSeedStarts } from '@/components/SeedStart';
 import { usePinGate } from '@/components/SignOff';
 import { act, type Batch, batchWhere, depositionHours, type FormerNo, formerList, hhmm, hoursSince, type Machine, STATE_LABEL, useFloor, batchHint, batchTitle, lastCycleNo, nextCycleNo, canContinue } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
+import { useDataVersion } from '@/lib/changed';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { ensurePhotosUploaded, photoLinks, photoUrl, savePhoto } from '@/lib/photos';
 import BulkImages from '@/components/BulkImages';
@@ -32,6 +33,9 @@ import { standardName } from '@/lib/bulkImages';
 import { useBatchMade } from '@/lib/batchMade';
 import { galleryNow, photoCaption, stripOrder, warmGalleries } from '@/lib/thumbs';
 import PieceThumb from '@/components/PieceThumb';
+import StandingFacts from '@/components/StandingFacts';
+import PieceOrigin, { useOriginFacts } from '@/components/batch/PieceOrigin';
+import { originSteps } from '@/lib/pieceOrigin';
 import { mayCrop, offerCrop, onCropsSaved } from '@/lib/cropJob';
 import { isOwner } from '@/lib/desk';
 import { useSession } from '@/lib/session';
@@ -39,7 +43,7 @@ import { memItem } from '@/lib/answer';
 import { memGet } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 
-type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean; from_seed?: string | null } & Omit<HeldPiece, 'no' | 'height'>;
+type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean; piece_id?: string | null; from_seed?: string | null } & Omit<HeldPiece, 'no' | 'height'>;
 type Photo = { id: string; path: string; kind: string; cycle_no: number | null; taken_at: string };
 /** a batch photo (cycle_no null) is the layout taken at Make a batch (0127, owner 16-12-2026) */
 const caption = (p: Photo) => photoCaption({ kind: p.kind, cycle_no: p.cycle_no, entity_type: p.cycle_no == null ? 'batch' : 'cycle' });
@@ -55,7 +59,7 @@ function BatchInner() {
   const m = floor?.machines.find((x) => x.batch?.id === id) ?? null;
   const wait = floor?.batches?.find((b) => b.id === id) ?? null;   // waiting for a machine (owner 03-12-2026)
   const bat = m?.batch ?? wait;
-  const { can, person } = useSession(); const { made } = useBatchMade(id || null);
+  const { can, person } = useSession(); const { made } = useBatchMade(id || null); const version = useDataVersion();
   const work = (code: string) => !isOwner(person, boot) && can(code);   // the owner only looks (0210): no work buttons; `can` still opens what is only read
   const free = (floor?.machines ?? []).filter((x) => x.state === 'available' && (!x.batch || x.batch.id === id)).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
   const [d, setD] = useState<Detail | null | undefined>(() => memGet<Detail>(`batch_detail:${id}`)); const [urls, setUrls] = useState<Record<string, string>>(() => keptUrls(id) ?? {}); const [all, setAll] = useState(false);
@@ -76,7 +80,7 @@ function BatchInner() {
       if (!stop) { setUrls(out); setSigned(true); }
     });
     return () => { stop = true; };
-  }, [id, online, rev]);
+  }, [id, online, rev, version]);
 
   // pieces: from the server when online (with colour and latest height), else from the board copy on this phone
   const pieces: Piece[] = useMemo(() => d?.pieces ?? (bat?.cells ?? []).map((c) => ({ cell_no: c.cell_no, type: c.piece_type, no: c.piece_no, color: null, weight: c.start_weight,
@@ -92,7 +96,9 @@ function BatchInner() {
   const cellId = useMemo(() => new Map((bat?.cells ?? []).map((c) => [c.cell_no, c.piece_id ?? null])), [bat]);
   const seeds = useSeedState([...cellId.values()]);
   const at = wait?.route?.at; const job = useOpenJob('batch', id && (at === 'laser' || at === 'polish') ? id : null); const seedStart = useSeedStarts([id])[id];   // 25-12-2026
-  const pid = (p: Piece) => cellId.get(p.cell_no) ?? read[p.cell_no] ?? null;
+  const pid = (p: Piece) => cellId.get(p.cell_no) ?? p.piece_id ?? read[p.cell_no] ?? null;
+  // where each piece came from (02-01-2027), read once the list is open
+  const origins = useOriginFacts(all ? inMachine.map((p) => `${p.type}:${pid(p) ?? ''}`).join() : '', online);
   // the photos of every piece in one read, only once the list is open
   const [, setWarm] = useState(0); const pkey = all ? inMachine.map((p) => `${p.type}:${pid(p) ?? ''}`).join() : '';
   useEffect(() => { if (!pkey || !online) return; let stop = false; const of = (k: 'seed' | 'block') => pkey.split(',').filter((x) => x.startsWith(`${k}:`) && x.length > k.length + 1).map((x) => x.slice(k.length + 1));
@@ -148,7 +154,7 @@ function BatchInner() {
       <Card className="space-y-3">
         {/* only the numbers that are known (owner 09-12-2026: no empty "—" tiles) */}
         <div className="flex justify-around gap-2 text-center">
-          <Mini label="Pieces" value={inMachine.length || bat?.total_pieces || '—'} sub={pieces.length > inMachine.length ? `${pieces.length - inMachine.length} held` : 'pcs'} />
+          <Mini label="Pieces" value={inMachine.length || bat?.total_pieces || '—'} sub={held > 0 ? `${held} held` : 'pcs'} />
           {h != null && <Mini label="Height" value={h.toFixed(2)} sub={hs.length > 1 ? `${Math.min(...hs).toFixed(2)}–${Math.max(...hs).toFixed(2)}` : 'mm avg'} />}
           {ct > 0 && <Mini label="Weight" value={ct.toFixed(2)} sub={ct === weight || run ? 'ct loaded' : 'ct now'} />}
           <Mini label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Last cycle'} value={run ? hhmm(depositionHours(m!.cycle)) : bat ? String(lastCycleNo(bat)) : '—'} sub={run ? 'growing' : 'done'} />
@@ -156,6 +162,8 @@ function BatchInner() {
         {colours.some(([c]) => c !== 'Not set') && <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-medium text-slate-600">Colour</span>
           {colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}</div>}
         {bat && bat.cycles_done > 0 && seedStart !== undefined && job?.dept !== 'laser' && <div className="border-t border-slate-100 pt-3"><SeedStartLine s={seedStart} /></div>}
+        {bat && <div className="border-t border-slate-100 pt-3"><StandingFacts batch={bat.id} weight={ct > 0 ? ct : null} cycle={run ? m!.cycle!.cycle_no : lastCycleNo(bat) || null}
+          dept={run ? m!.code : { lab: 'Lab', laser: 'Laser', polish: 'Polish' }[bat.route?.at ?? 'lab']} /></div>}
         {made?.made_by && <p className="border-t border-slate-100 pt-3 text-sm text-slate-600" aria-label="Made by">Made by <b>{made.made_by}</b></p>}
         {/* labels (owner 21-12-2026): the start label of the running cycle; the packet label of the last result */}
         {(run || (bat?.cycles_done ?? 0) > 0) && <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3 print:hidden">
@@ -196,6 +204,7 @@ function BatchInner() {
               <PieceThumb kind={p.type} id={pid(p)} label={pname(p.no).code} gallery={galleryNow(`${p.type}:${pid(p)}`)} />
               <span className="min-w-0 flex-1"><span className="flex items-start justify-between gap-2">{p.no ? <PeCode no={p.no} className="text-sm" /> : '—'}<span className="shrink-0 text-sm"><b className="tabular-nums text-slate-900">{f2(p.height)}</b> mm</span></span>
                 <span className="block truncate text-xs text-slate-500">{[p.type, p.from_seed && `from seed ${pname(p.from_seed).code}`, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}</span>
+                {origins && pid(p) && <PieceOrigin steps={originSteps(pid(p)!, origins, { batchId: id, done: bat ? lastCycleNo(bat) : 0 })} />}
                 <span className="mt-1 flex flex-wrap gap-1">{(run || stage) && <Pill tone={run ? 'green' : 'blue'}>{run ? 'Growing' : stage!.label}</Pill>}{seedOf(p) != null && <SeedBadge attached={seedOf(p)!} />}</span></span></li>))}</ul>
         </details>)}
 
@@ -215,7 +224,7 @@ function BatchInner() {
         {batchNo !== 'New batch' && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/result?q=${encodeURIComponent(batchNo)}`}>Result sheet</a>}
         {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}
         {/* only when this batch has pieces in the hold box (owner 16-12-2026); /hold itself stays under More */}
-        {held > 0 && can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box ({held} held)</a>}
+        {held > 0 && can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold: {held} held / {pieces.length} total ›</a>}
         {held > 0 && (can('admin.manage') || work('floor.start_cycle')) && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold/custody">Hand over held pieces</a>}
         {wait && wait.cycles_done > 0 && !wait.last_cycle?.is_final && !wait.last_cycle?.final_pending && (wait.route?.at ?? 'lab') === 'lab' && work('final.record') && <FinishBatch b={wait} />}
       </div>

@@ -1,4 +1,4 @@
-// A piece issued to the laser or to polish, or put on a batch, is not in its box (01-01-2027; a held piece lies loose in its packet). It keeps its box_id while it is out: that is its packet, and it comes back
+// A piece issued to the laser or to polish, or on a machine, is not in its box (01-01-2027; a held piece, and one whose batch waits between cycles, lies in its packet). It keeps its box_id while it is out: that is its packet, and it comes back
 // into it. So the box screens take it off here, and say where it is instead. Pure rules.
 import { type Box, inPkt, isPkt, type Item } from './boxView';
 import { ctText, weigh } from './facts';
@@ -28,7 +28,7 @@ export function awayMap(laser: Pick<Laser, 'pending'> | null | undefined, polish
 }
 
 /** by the open jobs, else by the piece's own status (a phone that has no board of that department) */
-export const isAway = (i: Pick<Item, 'id' | 'status' | 'hold'>, m: AwayMap = NONE) => m.has(i.id) || i.status === 'at_laser' || i.status === 'at_polish' || (i.status === 'in_batch' && !i.hold);
+export const isAway = (i: Pick<Item, 'id' | 'status' | 'hold' | 'between'>, m: AwayMap = NONE) => m.has(i.id) || i.status === 'at_laser' || i.status === 'at_polish' || (i.status === 'in_batch' && !i.hold && !i.between);
 /** where a piece that is out is: "at the laser" · "at polish" · "in a batch" */
 export const deptText = (d: Dept) => (d === 'laser' ? 'at the laser' : d === 'polish' ? 'at polish' : 'in a batch');
 

@@ -3,7 +3,7 @@
 //  - the log adds milestones and high-signal events only (lib/runSignal.ts: a fault must last 5 minutes)
 //  - filters: All · Readings · Alerts & defects · Changes
 import { isFineWords } from './obsChips';
-import { EVENTS, fmtN, ISSUES, num, type Reading, reEscape, remarkEvents, remarkIssues, usualBand, values } from './runInsight';
+import { EVENTS, fmtN, ISSUES, num, outOfBand, type Reading, reEscape, remarkEvents, remarkIssues, usualBand, values } from './runInsight';
 
 export type Tone = 'red' | 'amber' | 'sky' | 'quote';
 export type EType = 'reading' | 'defect' | 'start' | 'shutdown' | 'recipe' | 'leak' | 'heat' | 'stage' | 'stop' | 'resume' | 'result' | 'clean' | 'edit' | 'milestone' | 'episode' | 'load';
@@ -84,7 +84,7 @@ export function bandOf(hist: Reading[]) {
   return (k: string, v: number | null, step = 1): Pick<Delta, 'out' | 'band'> => {
     if (!memo.has(k)) memo.set(k, usualBand(values(hist, k))); const b = memo.get(k);
     if (!b || v === null) return { out: null };
-    return { out: v - b.hi >= step ? 'high' : b.lo - v >= step ? 'low' : null, band: `${fmtN(b.lo)}–${fmtN(b.hi)}` };
+    return { out: outOfBand(k, v, b, step), band: `${fmtN(b.lo)}–${fmtN(b.hi)}` };
   };
 }
 

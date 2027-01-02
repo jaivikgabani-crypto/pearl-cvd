@@ -37,6 +37,7 @@ import { boxPlace, boxPlaces, LAB, place, type Route, routeText } from '@/lib/ro
 import { askScan, scanBatch, scanPackets } from '@/lib/scanAsk';
 import PacketPicker from '@/components/PacketPicker';
 import { byShift, currentShift, onLeave, onShift, type Shift, SHIFT_LABEL } from '@/lib/shift';
+import HeldLeftOut from '@/components/HeldLeftOut';
 import { dropPacketCodes, issueLabels, type PBox, packetFree, type PItem, packetText, packetTitle, splitWarning, weighedLabels, useBoxOf, useLotOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null; machine?: string | null; run?: string | null; box?: string | null }
@@ -217,6 +218,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   return (
     <div className="space-y-4">
       <DraftBar draft={DK} />
+      <HeldLeftOut batches={[batchId, jobBatch?.id].filter((x): x is string => !!x)} pieces={Object.values(fromPkt).flatMap((v) => v.box.items.map((i) => i.id))} released={() => location.reload()} />
       <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Find pieces">
         <ScanField onCode={addScanned} start={pieces ? scan : undefined} count={picked.length} value={q} onText={setQ} placeholder="Scan, or type no., carat or size (1.25, 4.6, 200-250)" label="Search pieces" autoFocus />
         <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set([...picked.map((p) => p.piece_id), ...issuedIds])} home={home} onPick={pickPacket} />

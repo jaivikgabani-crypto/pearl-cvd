@@ -2,6 +2,7 @@
 // One polish job as a card, the same on /polish, the Polish desk and the acid boil list (owner 24-12-2026).
 import type { ReactNode } from 'react';
 import LotCard, { CardPill } from '@/components/LotCard';
+import { PeCode } from '@/components/PeCode';
 import { polishLot } from '@/components/LotTitle';
 import Waves from '@/components/polish/Waves';
 import { hoursSince } from '@/lib/floor';
@@ -22,10 +23,11 @@ export default function PolishCard({ j, at, now, limit, hand, on, href, onClick,
   return <LotCard byPiece waiting={!!hand} lot={polishLot(j, at)} stats={polishStats(j)} href={href} onClick={onClick} action={action} foot={foot || undefined}
     age={j.received_at ? { h: null, text: `Back ${backAt(j.received_at)}` } : { h: hoursSince(j.issued_at, now), limit }}
     chips={[faced && 'Faced', ...sideChips(j.sides_text), on]} who={j.to} refNo={j.job_no ?? 'New job (no. on sync)'}
-    pills={(held > 0 || hand || j.part_of || j.rework || waves || progress || j.follows || j.followed_by || j.joins) && <>
+    pills={(held > 0 || j.packet_waves || hand || j.part_of || j.rework || waves || progress || j.follows || j.followed_by || j.joins) && <>
       {progress && <span className="block w-full text-sm font-semibold tabular-nums text-slate-900" data-progress>{progress}</span>}
       {waves && <Waves waves={waves} />}{j.joins && <CardPill tone="calm">Joins {j.joins} when accepted</CardPill>}{j.follows && <CardPill tone="calm">Follow-up of {j.follows}</CardPill>}{j.followed_by && <CardPill tone="calm">Rest came later: {j.followed_by}</CardPill>}
       {j.rework && <CardPill tone="calm">Again: {j.rework.why}</CardPill>}{j.part_of && <CardPill tone="calm">Part of {j.part_of}</CardPill>}
+      {j.packet_waves?.map((k) => <CardPill key={k.id} tone="calm"><span data-packet-wave><PeCode no={k.no} /> · wave {k.wave}{k.left > 0 ? ` · ${k.left} still in it` : ''}</span></CardPill>)}
       {held > 0 && <CardPill tone="wait">{held} on hold, not counted</CardPill>}
       {hand && <CardPill tone={hand.status === 'rejected' ? 'no' : 'wait'}>{hand.status === 'rejected' ? 'Not accepted: sent back' : `Waiting for ${hand.to ?? 'receiver'} to accept`}</CardPill>}
     </>} />;

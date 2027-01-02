@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { type Browser, expect, type Page, test, type Locator } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
 import { canContinue } from '../src/lib/floor';
-import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, LASER, POLISH, PACKED, WAITING, YY } from './mock/data';
+import { BOXES, CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, LASER, POLISH, PACKED, WAITING, YY } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
 test.describe.configure({ mode: 'parallel' });
@@ -1283,5 +1283,120 @@ for (const theme of ['light', 'dark'] as const) test.describe(`same pieces again
     await expect(d.getByRole('status').filter({ hasText: 'is already in this run: nothing to add' })).toBeVisible(); await expect(d.getByText('No available piece matches.')).toHaveCount(0);
     expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
     expect(lastSaved('batch.pieces')).toBeUndefined();
+  });
+});
+
+// 0216: hold workbench, the Admin's override at issue, waves of one packet, department / weight / last polish on a piece and a batch
+for (const theme of ['light', 'dark'] as const) test.describe(`hold and polish waves ${theme}`, () => {
+  test.use(SIZES.phone);
+  const shot = async (p: Page, name: string) => { if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/${name}-${theme}.png`, fullPage: true }); };
+  const readable = async (p: Page) => { expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'wider than the screen').toBeLessThanOrEqual(0);
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]); };
+  const held = (cell: number, no: string, o: object = {}) => ({ cell_id: `hc${cell}`, batch_id: 'b8', batch_no: 'P1008', cell_no: cell, piece_type: 'block', piece_id: `bl${900 + cell}`, piece_no: no, code: null, reason: 'OK · dots', decision: 'OK',
+    held_at_cycle: 2, held_at: new Date(Date.now() - 3 * 86_400_000).toISOString(), height: 2.25, weight: 1.4, length: 10, width: 10, batch_waiting: false, machine: 'PE03', held_by: 'Test Lab', dept: 'Lab', ...o });
+  test('the workbench says machine and age, and releases an OK piece in one tap', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'hold_box', [held(4, 'B24001'), held(6, 'B24002', { decision: 'REJECT', reason: 'REJECT · crack' })]); await openAs(p, 'admin', theme, '/hold');
+    const row = p.locator('li[data-held="4"]'); await expect(row).toContainText('PE03 · 3 d');
+    await expect(p.locator('li[data-held="6"]').getByRole('button', { name: /^Release/ })).toHaveCount(0);   // a REJECT piece is not released
+    await readable(p); await shot(p, 'hold-release');
+    await row.getByRole('button', { name: /^Release/ }).click(); await typePin(p);
+    await expect.poll(() => lastSaved('hold.release')).toMatchObject({ cell_id: 'hc4', to: 'stock' });
+  });
+  test('a polish job says which wave of its packet it is', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'polish_board', { ...POLISH, open: POLISH.open.map((j, i) => (i === 0 ? { ...j, packet_waves: [{ id: 'PKT-35', no: 'PKT-35', wave: 2, left: 3 }] } : j)) });
+    await openAs(p, 'polish', theme, '/polish'); const w = p.locator('[data-packet-wave]').first(); await expect(w).toContainText('wave 2 · 3 still in it'); await w.scrollIntoViewIfNeeded(); await readable(p); await shot(p, 'polish-packet-wave');
+  });
+  test('issue says what is held and an Admin overrides with a reason', async ({ page: p, baseURL }) => {
+    const piece = (BOXES as { box_no: string; items: { id: string; no: string }[] }[]).find((b) => b.box_no === 'PKT-35')!.items[0];
+    await mockServer(p, baseURL!); await rpc(p, 'hold_box', [held(4, piece.no, { piece_id: piece.id })]); await openAs(p, 'admin', theme, '/polish?packet=PKT-35');
+    const h = p.locator('[data-held-out]'); await expect(h).toContainText('Hold: 1 piece left out'); await h.scrollIntoViewIfNeeded(); await readable(p);
+    await h.getByRole('button', { name: 'Override' }).click(); const d = p.getByRole('dialog', { name: 'Override hold' }); const go = d.getByRole('button', { name: 'Take out of hold to free stock' });
+    await expect(go).toBeDisabled(); await d.getByLabel('Why the hold is overridden').fill('needed today'); await readable(p); await shot(p, 'hold-override'); await go.click(); await typePin(p);
+    await expect.poll(() => lastSaved('hold.release')).toMatchObject({ cell_id: 'hc4', to: 'stock', override_reason: 'needed today' });
+  });
+  test('a batch shows department, packet, weight and the last polish', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'batch_facts', { initial_ct: 30, packets: [{ id: 'PKT-35', no: 'PKT-35', pcs: 5 }], polished: { at: '2027-01-01T06:00:00Z', pcs: 5, ct: 24.5 } });
+    await openAs(p, 'admin', theme, '/batch?id=b6'); const f = p.locator('[data-facts]'); await expect(f).toContainText('Now in:'); await expect(f).toContainText('Last polished 01 Jan 2027 · 24.50 ct'); await expect(f).toContainText('First weight 30.00 ct');
+    await expect(f.locator('[data-weight]')).not.toContainText('0.00 ct'); await f.scrollIntoViewIfNeeded(); await readable(p); await shot(p, 'batch-facts');
+  });
+});
+
+// 02-01-2027: reflected power is a ceiling, the run's name opens its batch, no machine photos, and each piece says where it came from
+const json = (body: unknown) => ({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+for (const theme of ['light', 'dark'] as const) test.describe(`run page and origin ${theme}`, () => {
+  test.use(SIZES.phone);
+  for (const [w, high] of [[0, false], [80, true]] as const) test(`reflected power ${w} W`, async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!);
+    await p.route('**/rest/v1/cycles?*', (r) => r.fulfill(json([
+      { id: 'cy9', machine_id: 'm9', batch_id: 'b109', cycle_no: 3, run_no: 'PE09/MAY-01', status: 'running', start_at: new Date(Date.now() - 59 * 3_600_000).toISOString() },
+      { id: 'cyold', machine_id: 'm9', batch_id: 'b109', cycle_no: 2, run_no: 'PE09/MAY-01', status: 'completed', start_at: new Date(Date.now() - 400 * 3_600_000).toISOString() }])));
+    await p.route('**/rest/v1/rpc/readings_seen*', (r) => {
+      const now = (r.request().postData() ?? '').includes('cy9');
+      return r.fulfill(json(Array.from({ length: 8 }, (_, i) => ({ id: `${now ? 'n' : 'o'}${i}`, cycle_id: now ? 'cy9' : 'cyold', record_type: 'hourly', taken_at: new Date(Date.now() - (8 - i) * 3_600_000).toISOString(), temp: 900, power: 3400, ref_power: now ? w : 36 + (i % 3) / 2 }))));
+    });
+    await openAs(p, 'operator', theme, '/machine?code=PE09');
+    await expect(p.getByRole('tab', { name: /Parameters/ })).toBeVisible();
+    await p.getByRole('tab', { name: /Parameters/ }).click();
+    await expect(p.getByText('Reflected power', { exact: true }).first()).toBeVisible();
+    await expect(p.getByText(/Above this machine.s usual/)).toHaveCount(high ? 1 : 0, { timeout: 15000 });
+    await expect(p.getByText(/Below this machine.s usual|is below this machine/)).toHaveCount(0);
+  });
+  test('the run name opens its batch; no machine photos', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await openAs(p, 'operator', theme, '/machine?code=PE09');
+    const link = p.getByRole('link', { name: 'Open batch details' });
+    await expect(link).toHaveAttribute('href', '/batch?id=b109');
+    await expect(p.getByText(/Machine photos|Take a photo of the machine/)).toHaveCount(0);
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+    await link.click(); await expect(p).toHaveURL(/\/batch\?id=b109/);
+  });
+  test('where each piece came from', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!);
+    const ids = (url: string) => (new URL(url).searchParams.get('id') ?? '').replace(/^in\.\(|\)$/g, '').split(',').map((x) => x.replace(/"/g, '')).filter(Boolean);
+    await p.route('**/rest/v1/blocks?*', (r) => {
+      const url = r.request().url(); const sel = new URL(url).searchParams.get('select') ?? '';
+      if (sel === 'id,block_no') return r.fulfill(json([{ id: 'parent', block_no: 'B22095' }]));
+      if (sel.includes('parent_block_id')) return r.fulfill(json(ids(url).map((id, i) => ({ id, seed_id: null, parent_block_id: i ? 'parent' : null, chocolate_id: null, purchase_id: i ? null : 'pu1' }))));
+      return r.fallback();
+    });
+    await p.route('**/rest/v1/seeds?*', (r) => {
+      const url = r.request().url(); if (!(new URL(url).searchParams.get('select') ?? '').includes('from_block_id')) return r.fallback();
+      return r.fulfill(json(ids(url).map((id) => ({ id, origin: 'slice', from_block_id: 'parent', purchase_id: null }))));
+    });
+    const piece = (n: number, type: string, no: string, piece_id: string) => ({ cell_no: n, type, no, piece_id, color: null, weight: 1.2, start_height: 1.1, height: 1.1, held: false });
+    await p.route('**/rest/v1/rpc/batch_detail*', (r) => r.fulfill(json({ batch_no: 'P1006', status: 'waiting', machine: null, photos: [], pieces: [piece(1, 'block', 'B22000', 'k1'), piece(2, 'block', 'B22001', 'k2'), piece(3, 'seed', 'S20140', 's3')] })));
+    await openAs(p, 'admin', theme, '/batch?id=b6');
+    await p.locator('summary', { hasText: /^Pieces \(/ }).click();
+    const o = p.getByLabel('Origin', { exact: true }); await expect(o.first()).toBeVisible();
+    await expect(o.filter({ hasText: 'Purchase' }).first()).toBeVisible();
+    for (const t of ['Cut from a block', 'From Slicing']) await expect(o.filter({ hasText: t }).first().getByRole('link')).toHaveAttribute('href', '/piece?q=B22095');
+    await o.first().scrollIntoViewIfNeeded();
+    expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'wider than the screen').toBeLessThanOrEqual(0);
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/piece-origin-${theme}.png`, fullPage: true });
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+  });
+});
+
+// 02-01-2027, as live: BOX-5 read "Box is empty" while its packets waited there between cycles
+test.describe('packets between cycles are in their box', () => {
+  test.use(SIZES.phone);
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  const piece = (id: string, status: string) => ({ id, type: 'block', cell: 1, no: `B2${id}`, code: null, weight: 2, pcs: 1, height: 4, color: null, status, run: 'SEP01', machine: 'PE19', ended: null, hold: null });
+  const bx = (box_no: string, o: object) => ({ id: box_no, box_no, name: null, location: 'Lab Office', note: null, purpose: 'packet', auto_fill: false, in_box_id: 'BOX-5', in_box_no: 'BOX-5', items: [] as object[], seeds: [], ...o });
+  const boards = [bx('BOX-5', { name: 'Lots for Loading', purpose: 'laser', in_box_id: null, in_box_no: null }), bx('PKT-55', { items: [piece('4001', 'in_batch'), piece('4002', 'in_batch')] }),
+    bx('PKT-56', { items: [piece('4003', 'in_batch')] }), bx('PKT-64', { items: [piece('4004', 'at_laser')] })];
+  for (const theme of ['light', 'dark'] as const) test(`in the box; on a machine or at the laser out of it, ${theme}${theme === 'dark' ? ' @dark-mode' : ''}`, async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'box_board', boards);
+    await p.route('**/rest/v1/machine_state?*', (r) => r.fulfill(json([{ batch_id: 'on' }])));
+    await p.route('**/rest/v1/cycles?*', (r) => r.fulfill(json([])));
+    await p.route('**/rest/v1/polish_jobs?*', (r) => r.fulfill(json([])));
+    await p.route('**/rest/v1/batches?*', (r) => r.fulfill(json([{ batch_cells: [{ block_id: '4003', seed_id: null, released_at: null, held_at_cycle: null, deleted_at: null }] }])));
+    await openAs(p, 'supervisor', theme, '/boxes?box=BOX-5');
+    const inside = p.getByRole('region', { name: 'In this box', exact: true }), gone = p.getByRole('region', { name: 'Out of this box' });
+    await expect(inside.locator('[data-lot]')).toHaveCount(1); await expect(p.getByText('Box is empty.')).toHaveCount(0);
+    await expect(gone).toContainText('1 pc in a batch'); await expect(gone).toContainText('1 pc at the laser'); await expect(gone).not.toContainText('2 pcs in a batch');
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/box-between-${theme}.png`, fullPage: true });
   });
 });

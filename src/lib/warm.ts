@@ -12,6 +12,7 @@ import { supabase } from './supabase';
 import { warmGalleries } from './thumbs';
 import { refreshDefectTypes } from './useDefectTypes';
 import { refreshObsChips } from './useObsChips';
+import { boxBoard } from '@/lib/boxBoard';
 
 /** the plain first list of a Stock tab, as src/app/stock/page.tsx asks for it */
 const FIRST = (type: string) => ({ p_type: type, p_q: '', p_status: 'available', p_band: null, p_limit: 100, p_offset: 0,
@@ -27,7 +28,7 @@ export function warmTabs(can: (perm: string) => boolean): () => void {
   const steps: [string, () => Promise<unknown>][] = [
     ['machines.view', warmFloor], ['machines.view', refreshObsChips], ['machines.view', refreshDefectTypes], ['laser.view', warmLaser], ['polish.work', warmPolish],
     // asked from the server only when this phone has no copy yet; the other dashboard periods from saved copies only
-    ['stock.view', () => warmAnswer('boxes', () => supabase().rpc('box_board'))],
+    ['stock.view', () => warmAnswer('boxes', boxBoard)],
     ['stock.view', () => Promise.all([warmAnswer('stock_first:seed', () => supabase().rpc('stock_search_f', FIRST('seed'))), warmAnswer('stock_sum', () => supabase().rpc('stock_summary')), memLoad('stock_first:block'), memLoad('stock_first:chocolate')])],
     ['reports.view', () => Promise.all([...['7', '90'].map((d) => memLoad(`dash_${d}`)), warmAnswer('dash_30', () => supabase().rpc('dashboard', { p_days: 30 }))])],
     ['machines.view', warmMachines],   // last: the pictures take the longest

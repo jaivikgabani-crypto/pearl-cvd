@@ -21,7 +21,8 @@ export const DB_METHODS = ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'];
 export const DB_MAX_BODY = 5 * 1024 * 1024;
 /** how long Neon gets to start answering */
 export const DB_TIMEOUT_MS = 45_000;
-const NO_STORE = { 'Cache-Control': 'no-store' };
+const FRESH = 'no-store, no-cache, must-revalidate';
+const NO_STORE = { 'Cache-Control': FRESH };
 const refuse = (status: number, message: string, code: string, headers: Record<string, string> = {}) => Response.json({ message, code }, { status, headers: { ...NO_STORE, ...headers } });
 
 /** the body read whole, or null when it is over the limit (whatever Content-Length says) */
@@ -58,5 +59,5 @@ export async function forwardDb(req: Request, base: string, path: string[], body
     return stop.signal.aborted ? refuse(504, 'The database took too long to answer. Check what was saved before trying again.', 'UPSTREAM_TIMEOUT')
       : refuse(502, 'The database could not be reached', 'UPSTREAM_UNREACHABLE');
   } finally { clearTimeout(timer); }
-  return new Response(req.method === 'HEAD' ? null : res.body, { status: res.status, headers: pickHeaders(res.headers, DB_RES_HEADERS, new Headers({ 'Cache-Control': 'no-store' })) });
+  return new Response(req.method === 'HEAD' ? null : res.body, { status: res.status, headers: pickHeaders(res.headers, DB_RES_HEADERS, new Headers({ 'Cache-Control': FRESH })) });
 }

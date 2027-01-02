@@ -55,6 +55,7 @@ import { type Box, boxLots, boxTotals, inPkt, isPkt, type Item, loosePackets, pa
 import { type PeInfo } from '@/lib/peCode';
 import { loadPeNames } from '@/lib/peNames';
 import { type ManifestRow, useManifest } from '@/lib/manifest';
+import { boxBoard } from '@/lib/boxBoard';
 
 // loaded on the tab only
 const BoxLedger = dynamic(() => import('@/components/boxes/BoxLedger'), { ssr: false });
@@ -102,7 +103,7 @@ function useBoxes() {
   const load = useCallback(async () => {
     const c = await memLoad<Box[]>('boxes'); if (c) setBoxes(c);
     if (!navigator.onLine) { if (!c) setErr('Needs internet the first time.'); return; }
-    const { data, error } = await supabase().rpc('box_board');
+    const { data, error } = await boxBoard();
     if (error) { if (!c) setErr(/NOT_ALLOWED/.test(error.message) ? 'Could not load boxes: switch person once with internet.' : 'Could not load. Try again.'); return; }
     memSet('boxes', data); setBoxes(data as Box[]); setErr(''); kvSaveSoon({ boxes: data });
   }, []);

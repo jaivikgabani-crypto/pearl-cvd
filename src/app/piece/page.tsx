@@ -3,6 +3,7 @@ import { batchCode } from '@/lib/peCode';
 import { usePeNames } from '@/lib/peNames';
 import { holdPlace } from '@/lib/hold';
 import BoxMark, { type MarkBox } from '@/components/boxes/BoxMark';
+import StandingFacts from '@/components/StandingFacts';
 import { mayBoxes } from '@/lib/desk';
 import { KindPill, kindOf, TINT } from '@/components/KindPill';
 import { PeCode } from '@/components/PeCode';
@@ -166,6 +167,7 @@ function PieceInner() {
           return <><h1 className="mt-1.5 flex text-2xl tracking-tight"><PeCode no={no} hint={{ machine: bn?.machine, run: bn?.run, size: p.length }} serial={false} now /></h1>
             <p className="mt-1 break-all text-sm text-slate-500">{[...new Set([p.short_code, no])].filter(Boolean).join(' · ')}</p></>; })()}
         <p className="text-sm text-slate-600">{p.barcode} · {dims(p)}{p.size_band ? ` · ${p.size_band}` : ''}{p.color ? ` · ${p.color}` : ''}{p.stress ? ` · ${p.stress}` : ''}</p>
+        {(data.type === 'seed' || data.type === 'block') && <StandingFacts piece={{ type: data.type, id: p.id }} weight={Number(p.weight ?? p.current_weight) || null} cycle={data.cycles?.length ? Math.max(...data.cycles.map((c: any) => c.cycle_no)) : null} />}
         {(data.type === 'chocolate' || data.type === 'block') && job?.dept !== 'laser' && <SeedStartOf id={p.id} />}
         {/* held out of its batch (0165): the reason, since when */}
         {data.hold && <p className="mt-1.5 rounded-lg bg-amber-400/15 px-2.5 py-1.5 text-sm text-amber-900" role="status"><b>On hold</b>{data.hold.reason ? ` · ${data.hold.reason}` : ''}{data.hold.cycle ? ` · before cycle ${data.hold.cycle}` : ''}{data.hold.at ? ` · ${new Date(data.hold.at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}` : ''}</p>}

@@ -115,7 +115,6 @@ export default function OwnerMachine({ m, go, onFloor, initialPick = null, onPas
   if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading' });
   if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, cloud, crack, over heat', view: 'defect', ic: 'defect' });
   if (!owner && m.state === 'operational' && !shut && can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Time, reason and photo', view: 'end', ic: 'end' });
-  if (!owner && can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos', ic: 'photos' });
   // owner 21-12-2026: no more "Loading PE01's run…" — the work, the quick links and the run header come from the floor snapshot at once; only the feed waits
   if (d === undefined && past) return <div role="status" aria-live="polite" className="surface p-3 text-sm text-slate-600">Loading this run…</div>;   // never the running batch's name over a past run
   if (d === undefined) return <RunShell m={m} holder={pick ? null : <HolderMap m={m} ui={hui} />} actions={pick ? [] : actions} go={go} onFloor={onFloor} />;
@@ -152,7 +151,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
   const name = (id?: unknown) => (typeof id === 'string' && who[id]) || null;
   const byOf = (r: Reading) => name(r.created_by) ?? (r.kodllin_id ? 'Kodllin' : null);
   const phOf = (id: string) => ph.filter((p) => (p.entity_type === 'reading' || p.entity_type === 'defect_report') && p.entity_id === id);
-  const runPh = ph.filter((p) => p.entity_type === 'cycle'); const machPh = ph.filter((p) => p.entity_type === 'machine');
+  const runPh = ph.filter((p) => p.entity_type === 'cycle');
 
   // 0200: what the machine's own log says about this run (nothing on an unconnected machine)
   const sig = useRunSignal(cyc.id, person?.personId, running);
@@ -306,11 +305,12 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
       <QuickLinks m={m} batchNo={batch?.batch_no ?? mb?.batch_no ?? null} />
       {/* the pinned run card: what is running, how far it is, is it healthy, what the floor plans; an ended run shows its result */}
       <Card>
-        <p className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl">{batch?.batch_no ?? mb?.batch_no ? <PeCode no={batch?.batch_no ?? mb?.batch_no} hint={{ kind: 'batch', machine: batch?.ident_machine ?? mb?.ident_machine ?? m.code, run: batch?.ident_run ?? mb?.ident_run ?? cyc.run_no, cycle: cyc.cycle_no, on: m.code }} serial={false} /> : <BatchName machine={m.code} run={run} asTitle />}</span>
-          <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-sm font-semibold leading-none text-slate-800">{cyc.cycle_no < 0 ? 'Failed start' : `Cycle ${cyc.cycle_no}`}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <RunTitle batchId={cyc.batch_id ?? null}><span className="flex min-w-0 text-xl">{batch?.batch_no ?? mb?.batch_no ? <PeCode no={batch?.batch_no ?? mb?.batch_no} hint={{ kind: 'batch', machine: batch?.ident_machine ?? mb?.ident_machine ?? m.code, run: batch?.ident_run ?? mb?.ident_run ?? cyc.run_no, cycle: cyc.cycle_no, on: m.code }} serial={false} /> : <BatchName machine={m.code} run={run} asTitle />}</span>
+          <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-sm font-semibold leading-none text-slate-800">{cyc.cycle_no < 0 ? 'Failed start' : `Cycle ${cyc.cycle_no}`}</span></RunTitle>
           {pick && runs.length > 1 && <label className="ml-auto flex items-center gap-1 text-xs text-slate-600 print:hidden">Last 10 runs
             <select value={cyc.id} onChange={(e) => pick(e.target.value)} className="h-9 max-w-[8.5rem] rounded-lg border border-slate-300 bg-white px-1 text-sm text-slate-900">
-              {runs.slice(0, 11).map((c) => <option key={c.id} value={c.id}>{(c.run_no && batchName(m.code, c.run_no)) || c.kodllin_job_no || day(c.start_at)} · C{c.cycle_no}</option>)}</select></label>}</p>
+              {runs.slice(0, 11).map((c) => <option key={c.id} value={c.id}>{(c.run_no && batchName(m.code, c.run_no)) || c.kodllin_job_no || day(c.start_at)} · C{c.cycle_no}</option>)}</select></label>}</div>
         <p className={`mt-1 text-base font-semibold ${(shutAt || offSince) && running ? 'text-amber-800' : ''}`}>{status}</p>
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           <Fact k="Started" wide={!!startTime}>{startTime ?? when(cyc.start_at)}</Fact>
@@ -448,7 +448,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
       </div>}
 
       {tab === 'photos' && <div role="tabpanel" aria-label="Photos" className="space-y-5">
-        <Photos entries={entries} machPh={machPh} who={who} urls={urls} full={full} code={m.code} now={now} infoOf={infoOf} />
+        <Photos entries={entries} who={who} urls={urls} full={full} code={m.code} now={now} infoOf={infoOf} />
       </div>}
 
       {!!m.pending && <p className="rounded-lg bg-slate-500/10 p-2 text-xs text-slate-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
@@ -461,12 +461,11 @@ const TYPE = { reading: { t: 'Reading', c: 'bg-slate-500/10 text-slate-800' }, d
   stage: { t: 'Chamber prep', c: 'bg-sky-500/10 text-sky-900' }, stop: { t: 'Methane stop', c: 'bg-amber-400/15 text-amber-900' }, resume: { t: 'Resume', c: 'bg-emerald-500/10 text-emerald-800' },
   result: { t: 'Cycle result', c: 'bg-sky-500/10 text-sky-900' }, milestone: { t: 'Machine', c: 'bg-emerald-500/10 text-emerald-800' }, episode: { t: 'Machine', c: 'bg-amber-400/15 text-amber-900' }, load: { t: 'Loading', c: 'bg-slate-500/10 text-slate-800' }, clean: { t: 'Cleaning', c: 'bg-emerald-500/10 text-emerald-800' }, edit: { t: 'Admin edit', c: 'bg-violet-500/10 text-violet-900' } } as const;
 /** photos by day, then by moment (start, each reading, each defect report, shut down), with the time and who took them */
-function Photos({ entries, machPh, who, urls, full, code, now, infoOf }: { infoOf: (e: Entry, p: Photo) => PhotoInfo; entries: Entry[]; machPh: Photo[]; who: Record<string, string>; urls: Record<string, string>; full: Record<string, string>; code: string; now: number }) {
+function Photos({ entries, who, urls, full, code, now, infoOf }: { infoOf: (e: Entry, p: Photo) => PhotoInfo; entries: Entry[]; who: Record<string, string>; urls: Record<string, string>; full: Record<string, string>; code: string; now: number }) {
   const withPh = [...entries].reverse().filter((e) => e.photos.length);
   const days = withPh.reduce<{ k: string; at: string; e: Entry[] }[]>((o, e) => { const k = dayKey(e.at); const g = o.find((x) => x.k === k); if (g) g.e.push(e); else o.push({ k, at: e.at, e: [e] }); return o; }, []);
-  const machine = (p: Photo): PhotoInfo => ({ title: 'Machine photo', at: p.taken_at, by: p.created_by ? who[p.created_by] : null, machine: code, details: [{ k: 'View', v: photoCaption({ kind: p.kind }) }] });
   const grid = (ps: Photo[], label: string, info: (p: Photo) => PhotoInfo) => <div className="grid grid-cols-3 gap-2">{ps.map((p) => <Shot key={p.id} p={p}><PhotoView info={info(p)} src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} ${isResult(p.kind) ? photoCaption({ kind: p.kind }) : label} ${when(p.taken_at)}`} className="block aspect-square w-full" /></Shot>)}</div>;
-  if (!withPh.length && !machPh.length) return <p className="surface p-3 text-sm text-slate-700">No photos in this run yet.</p>;
+  if (!withPh.length) return <p className="surface p-3 text-sm text-slate-700">No photos in this run yet.</p>;
   return <>
     {days.map((g) => <section key={g.k} aria-label={`Photos ${dayName(g.at, now)}`} className="space-y-2">
       <h3 className="px-1 text-sm font-semibold text-slate-700">{dayName(g.at, now)}</h3>
@@ -477,9 +476,14 @@ function Photos({ entries, machPh, who, urls, full, code, now, infoOf }: { infoO
           {e.lines.find((l) => l.tone === 'quote') && <p className="text-sm text-slate-800">“{e.lines.find((l) => l.tone === 'quote')!.t}”</p>}
           {grid(e.photos, e.photoLabel ?? entryTitle({ type: e.type }), (p) => infoOf(e, p))}</div>; })}
     </section>)}
-    {machPh.length > 0 && <section aria-label="Machine photos" className="space-y-2"><h3 className="px-1 text-sm font-semibold text-slate-700">The machine</h3>
-      <div className="surface p-3">{grid(machPh, 'machine', machine)}</div></section>}
   </>;
+}
+
+/** the run's name is one tap to its batch (02-01-2027) */
+function RunTitle({ batchId, children }: { batchId: string | null; children: React.ReactNode }) {
+  if (!batchId) return <p className="flex min-w-0 flex-wrap items-center gap-2">{children}</p>;
+  return <Link href={`/batch?id=${batchId}`} aria-label="Open batch details" className="press -mx-1 flex min-h-11 min-w-0 flex-wrap items-center gap-2 rounded-xl px-1">
+    {children}<span className="text-sm font-semibold text-slate-600">Details ›</span></Link>;
 }
 
 // batchNo: the run's own batch, so the Result sheet stays after the cycle ends and the machine is free (owner 19-12-2026)
@@ -507,8 +511,8 @@ function RunShell({ m, actions, go, onFloor, holder }: { m: Machine; holder?: Re
   return <div className="space-y-4">
     <QuickLinks m={m} batchNo={m.batch?.batch_no ?? null} />
     <Card>
-      <p className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl">{m.batch?.batch_no ? <PeCode no={m.batch.batch_no} hint={batchHint(m.batch, m)} serial={false} now /> : <BatchName machine={m.code} run={run} asTitle />}</span>
-        {m.cycle && <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-sm font-semibold leading-none text-slate-800">Cycle {m.cycle.cycle_no}</span>}</p>
+      <RunTitle batchId={m.batch?.id ?? null}><span className="flex min-w-0 text-xl">{m.batch?.batch_no ? <PeCode no={m.batch.batch_no} hint={batchHint(m.batch, m)} serial={false} now /> : <BatchName machine={m.code} run={run} asTitle />}</span>
+        {m.cycle && <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-sm font-semibold leading-none text-slate-800">Cycle {m.cycle.cycle_no}</span>}</RunTitle>
       <p className={`mt-1 text-base font-semibold ${m.cycle?.shutdown_at ? 'text-amber-800' : ''}`}>{m.cycle?.shutdown_at ? `Shut down ${when(m.cycle.shutdown_at)} · waiting for result` : machineStatusLabel(m)}
         {m.cycle && !m.cycle.shutdown_at && h !== null ? <span className="font-normal text-slate-600"> · {hhmm(h)}{plc?.growth_h ? <PlcMark /> : null}</span> : null}</p>
       {m.cycle && <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
