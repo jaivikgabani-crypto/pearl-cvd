@@ -18,6 +18,22 @@
   --danger: #b4443d;
   --ok: #047857;                          /* factory status only */
 }
+/* Light mode only (PR 5B): each is the usual colour made darker until it reads at 4.5:1 or more on white, the canvas, a red-50 card
+   and its own tint. Dark mode never sees these (globals.css falls back to the dark palette there). tests/contrast.test.ts checks them. */
+:root:not([data-theme="dark"]) {
+  --tx-slate-500: #53657e;
+  --tx-amber-600: #b24500;
+  --tx-amber-700: #ac4300;
+  --tx-emerald-600: #007646;
+  --tx-emerald-700: #00704d;
+  --tx-sky-600: #0068b3;
+  --tx-violet-600: #7e1efc;
+  --tx-rose-700: #bc0032;
+  --tx-red-600: #c60000;
+  --tx-cyan-700: #00708f;
+  --tx-orange-700: #c12b00;
+  --tx-green-700: #00782c;
+}
 @media screen {
   html[data-theme="dark"] {
     --l0: #0b0d10;

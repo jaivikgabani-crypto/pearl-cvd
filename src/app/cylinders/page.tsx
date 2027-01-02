@@ -12,7 +12,7 @@ import Issued from '@/components/Issued';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Empty, List, Loading, Page, Row, Section } from '@/components/ui';
 import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
-import { act } from '@/lib/floor';
+import { actOnce } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -67,10 +67,9 @@ function Send({ board, done }: { board: Board; done: (sent: { id: string; what: 
     if (!person) return;
     const partyName = board.parties.find((p) => p.id === party)?.name ?? '';
     gate(`Send ${total} cylinder${total === 1 ? '' : 's'} for refilling`, async () => {
-      const id = uuid();
-      await act('cylinder.issue', { refill_id: id, party_id: party, party_name: partyName, taken_by: taken.trim() || null, vehicle_no: vehicle.trim() || null, notes: notes.trim() || null,
+      const id = await actOnce('cylinder.issue', { party_id: party, party_name: partyName, taken_by: taken.trim() || null, vehicle_no: vehicle.trim() || null, notes: notes.trim() || null,
         // a board kept from before amounts has no usual amount: leave the key out and the server takes the type's
-        lines: lines.map((r) => ({ cylinder_type_id: r.t, qty: Number(r.qty), cylinder_nos: r.nos.trim() || null, ...(r.rate !== null || typeOf(r)?.rate !== undefined ? { unit_amount: amountOf(r) } : {}) })) }, person.id);
+        lines: lines.map((r) => ({ cylinder_type_id: r.t, qty: Number(r.qty), cylinder_nos: r.nos.trim() || null, ...(r.rate !== null || typeOf(r)?.rate !== undefined ? { unit_amount: amountOf(r) } : {}) })) }, person.id, { idField: 'refill_id' });
       const refill: Refill = { id, refill_no: 'new', status: 'out', issued_at: new Date().toISOString(), received_at: null, party: partyName, taken_by: taken.trim() || null,
         vehicle_no: vehicle.trim() || null, notes: notes.trim() || null, lines: lines.map((r, k) => ({ id: `${id}-${k}`, type: typeOf(r)?.name ?? '', qty: Number(r.qty), nos: r.nos.trim() || null, back: null, amount: amountOf(r) })) };
       done({ id, what: `${total} cylinder${total === 1 ? '' : 's'} to ${partyName}`, refill });
@@ -134,7 +133,7 @@ function Receive({ r, done }: { r: Refill; done: (back: Record<string, number>) 
       </section>
       <Button big full onClick={() => person && gate(`Receive ${name(r)} back`, async () => {
         const got = Object.fromEntries(Object.entries(back).map(([k, v]) => [k, Number(v) || 0]));
-        await act('cylinder.receive', { refill_id: r.id, refill_no: r.refill_no, notes: notes.trim() || null, back: got }, person.id);
+        await actOnce('cylinder.receive', { refill_id: r.id, refill_no: r.refill_no, notes: notes.trim() || null, back: got }, person.id);
         done(got);
       })}>Received back · sign with PIN</Button>
       {pinEl}

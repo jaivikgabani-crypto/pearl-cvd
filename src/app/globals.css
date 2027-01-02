@@ -3,6 +3,22 @@
 /* calm type (owner 10-12-2026: "not bold, colourful or eye-catching; simple and easy"): one step lighter everywhere —
    bold reads as semibold, black as bold — so numbers and titles stand out by size and place, not by heavy ink */
 @theme { --font-weight-bold: 600; --font-weight-extrabold: 650; --font-weight-black: 700; }
+/* Text colours that failed WCAG AA (4.5:1) on white, the canvas or their own light tint are darker as WORDS in light mode only (PR 5B).
+   Only text-* reads these (--text-color-*): fills, borders and the dark palette keep the usual colour. Values: tokens.css. */
+@theme {
+  --text-color-slate-500: var(--tx-slate-500, var(--color-slate-500));
+  --text-color-amber-600: var(--tx-amber-600, var(--color-amber-600));
+  --text-color-amber-700: var(--tx-amber-700, var(--color-amber-700));
+  --text-color-emerald-600: var(--tx-emerald-600, var(--color-emerald-600));
+  --text-color-emerald-700: var(--tx-emerald-700, var(--color-emerald-700));
+  --text-color-sky-600: var(--tx-sky-600, var(--color-sky-600));
+  --text-color-violet-600: var(--tx-violet-600, var(--color-violet-600));
+  --text-color-rose-700: var(--tx-rose-700, var(--color-rose-700));
+  --text-color-red-600: var(--tx-red-600, var(--color-red-600));
+  --text-color-cyan-700: var(--tx-cyan-700, var(--color-cyan-700));
+  --text-color-orange-700: var(--tx-orange-700, var(--color-orange-700));
+  --text-color-green-700: var(--tx-green-700, var(--color-green-700));
+}
 html { -webkit-tap-highlight-color: transparent; }
 body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--color-slate-800); -webkit-font-smoothing: antialiased; letter-spacing: -0.005em; }
 input, select, button, textarea { font-size: 16px; } /* no zoom-on-focus on phones */

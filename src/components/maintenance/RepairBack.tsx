@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
 import { Button } from '@/components/ui';
-import { act } from '@/lib/floor';
+import { actOnce } from '@/lib/floor';
 import { challanName, goodsLine, isBack, mday, outFor, type Repair } from '@/lib/maintenance';
 import { useNumKeys } from '@/lib/numkeys';
 import { useSession } from '@/lib/session';
@@ -21,7 +21,7 @@ export default function RepairBack({ r, machines, done }: { r: Repair; machines:
   const ticked = out.filter((l) => f[l.id]?.on); const late = outFor(r, now);
   const save = () => { const gap = !ticked.length ? 'Tick the parts that came back.' : ticked.some((l) => f[l.id].to === 'machine' && !f[l.id].machine_id) ? 'On which machine is it fitted?' : null; setErr(gap ?? ''); if (gap || !person) return;
     gate(`${challanName(r)}: ${ticked.length} part${ticked.length === 1 ? '' : 's'} back`, async (who) => {
-      await act('repair.back', { v: 2, repair_id: r.id, repair_no: challanName(r), note: note.trim() || null, signed_by: who.id, lines: Object.fromEntries(ticked.map((l) => { const x = f[l.id];
+      await actOnce('repair.back', { v: 2, repair_id: r.id, repair_no: challanName(r), note: note.trim() || null, signed_by: who.id, lines: Object.fromEntries(ticked.map((l) => { const x = f[l.id];
         return [l.id, { to: x.to, machine_id: x.to === 'machine' ? x.machine_id : null, back_serial: x.serial.trim() || null, ok: x.ok, cost: x.cost ? Number(x.cost) : null, note: x.note.trim() || null }]; })) }, person.id);
       done(out.length - ticked.length); }); };
   return (

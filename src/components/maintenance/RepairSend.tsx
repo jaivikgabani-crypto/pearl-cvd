@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
 import { Button } from '@/components/ui';
-import { act } from '@/lib/floor';
+import { actOnce } from '@/lib/floor';
 import { COMMON_PARTS, FAULTS, goodsLine, lineFromPart, machineTag, type RegPart, type Repair, type SendLine, todayIst } from '@/lib/maintenance';
 import { useNumKeys } from '@/lib/numkeys';
 import { uuid } from '@/lib/outbox';
@@ -28,9 +28,9 @@ export default function RepairSend({ machines, parts, parties, next, machine, do
     const gap = !partyName ? 'Who repairs it? Choose the party or type the name.' : !lines.length ? 'Add at least one part.' : lines.some((l) => !l.part_name.trim()) ? 'Name every part, or remove the empty line.' : null;
     setErr(gap ?? ''); if (gap || !person) return; const n = lines.length; const num = Number(no) || null;
     gate(`Challan ${num ?? next ?? ''}: ${n} part${n === 1 ? '' : 's'} to ${partyName}`, async (who) => {
-      const id = uuid(); const ls = lines.map((l) => ({ part_id: l.part_id, machine_id: l.machine_id, part_name: l.part_name.trim(), serial: l.serial.trim() || null, make: l.make.trim() || null, model: l.model.trim() || null, rating: l.rating.trim() || null,
+      const ls = lines.map((l) => ({ part_id: l.part_id, machine_id: l.machine_id, part_name: l.part_name.trim(), serial: l.serial.trim() || null, make: l.make.trim() || null, model: l.model.trim() || null, rating: l.rating.trim() || null,
         qty: Math.max(1, Number(l.qty) || 1), value: l.value ? Number(l.value) : null, problem: l.problem.trim() || null, loose: l.loose }));
-      await act('repair.send', { v: 2, repair_id: id, challan_no: num && num !== next ? num : null, party_id: party === 'other' ? null : party, party_name: partyName, taken_by: taken.trim() || null, vehicle_no: vehicle.trim() || null, expected_back: back || null, notes: notes.trim() || null, lines: ls, signed_by: who.id }, person.id);
+      const id = await actOnce('repair.send', { v: 2, challan_no: num && num !== next ? num : null, party_id: party === 'other' ? null : party, party_name: partyName, taken_by: taken.trim() || null, vehicle_no: vehicle.trim() || null, expected_back: back || null, notes: notes.trim() || null, lines: ls, signed_by: who.id }, person.id, { idField: 'repair_id' });
       done({ id, what: `${n} part${n === 1 ? '' : 's'} to ${partyName}`, repair: { id, repair_no: 'new', challan_no: num ?? next, status: 'out', sent_at: new Date().toISOString(), back_at: null, machine_id: null, machine: null, party: partyName, taken_by: taken.trim() || null, vehicle_no: vehicle.trim() || null,
         expected_back: back || null, notes: notes.trim() || null, back_note: null, cost: null, lines: ls.map((l, k) => ({ ...l, id: `${id}-${k}`, machine: lines[k].machine, back_serial: null, back_ok: null, returned_at: null })) } });
     });
