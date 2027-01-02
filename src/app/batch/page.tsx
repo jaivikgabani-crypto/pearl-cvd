@@ -32,6 +32,7 @@ import { standardName } from '@/lib/bulkImages';
 import { useBatchMade } from '@/lib/batchMade';
 import { galleryNow, photoCaption, stripOrder, warmGalleries } from '@/lib/thumbs';
 import PieceThumb from '@/components/PieceThumb';
+import StandingFacts from '@/components/StandingFacts';
 import { mayCrop, offerCrop, onCropsSaved } from '@/lib/cropJob';
 import { isOwner } from '@/lib/desk';
 import { useSession } from '@/lib/session';
@@ -148,7 +149,7 @@ function BatchInner() {
       <Card className="space-y-3">
         {/* only the numbers that are known (owner 09-12-2026: no empty "—" tiles) */}
         <div className="flex justify-around gap-2 text-center">
-          <Mini label="Pieces" value={inMachine.length || bat?.total_pieces || '—'} sub={pieces.length > inMachine.length ? `${pieces.length - inMachine.length} held` : 'pcs'} />
+          <Mini label="Pieces" value={inMachine.length || bat?.total_pieces || '—'} sub={held > 0 ? `${held} held` : 'pcs'} />
           {h != null && <Mini label="Height" value={h.toFixed(2)} sub={hs.length > 1 ? `${Math.min(...hs).toFixed(2)}–${Math.max(...hs).toFixed(2)}` : 'mm avg'} />}
           {ct > 0 && <Mini label="Weight" value={ct.toFixed(2)} sub={ct === weight || run ? 'ct loaded' : 'ct now'} />}
           <Mini label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Last cycle'} value={run ? hhmm(depositionHours(m!.cycle)) : bat ? String(lastCycleNo(bat)) : '—'} sub={run ? 'growing' : 'done'} />
@@ -156,6 +157,8 @@ function BatchInner() {
         {colours.some(([c]) => c !== 'Not set') && <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-medium text-slate-600">Colour</span>
           {colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}</div>}
         {bat && bat.cycles_done > 0 && seedStart !== undefined && job?.dept !== 'laser' && <div className="border-t border-slate-100 pt-3"><SeedStartLine s={seedStart} /></div>}
+        {bat && <div className="border-t border-slate-100 pt-3"><StandingFacts batch={bat.id} weight={ct > 0 ? ct : null} cycle={run ? m!.cycle!.cycle_no : lastCycleNo(bat) || null}
+          dept={run ? m!.code : { lab: 'Lab', laser: 'Laser', polish: 'Polish' }[bat.route?.at ?? 'lab']} /></div>}
         {made?.made_by && <p className="border-t border-slate-100 pt-3 text-sm text-slate-600" aria-label="Made by">Made by <b>{made.made_by}</b></p>}
         {/* labels (owner 21-12-2026): the start label of the running cycle; the packet label of the last result */}
         {(run || (bat?.cycles_done ?? 0) > 0) && <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3 print:hidden">
@@ -215,7 +218,7 @@ function BatchInner() {
         {batchNo !== 'New batch' && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/result?q=${encodeURIComponent(batchNo)}`}>Result sheet</a>}
         {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}
         {/* only when this batch has pieces in the hold box (owner 16-12-2026); /hold itself stays under More */}
-        {held > 0 && can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box ({held} held)</a>}
+        {held > 0 && can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold: {held} held / {pieces.length} total ›</a>}
         {held > 0 && (can('admin.manage') || work('floor.start_cycle')) && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold/custody">Hand over held pieces</a>}
         {wait && wait.cycles_done > 0 && !wait.last_cycle?.is_final && !wait.last_cycle?.final_pending && (wait.route?.at ?? 'lab') === 'lab' && work('final.record') && <FinishBatch b={wait} />}
       </div>

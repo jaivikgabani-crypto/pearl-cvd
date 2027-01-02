@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { type Browser, expect, type Page, test, type Locator } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
 import { canContinue } from '../src/lib/floor';
-import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, LASER, POLISH, PACKED, WAITING, YY } from './mock/data';
+import { BOXES, CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, LASER, POLISH, PACKED, WAITING, YY } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
 test.describe.configure({ mode: 'parallel' });
@@ -1283,5 +1283,41 @@ for (const theme of ['light', 'dark'] as const) test.describe(`same pieces again
     await expect(d.getByRole('status').filter({ hasText: 'is already in this run: nothing to add' })).toBeVisible(); await expect(d.getByText('No available piece matches.')).toHaveCount(0);
     expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
     expect(lastSaved('batch.pieces')).toBeUndefined();
+  });
+});
+
+// 0216: hold workbench, the Admin's override at issue, waves of one packet, department / weight / last polish on a piece and a batch
+for (const theme of ['light', 'dark'] as const) test.describe(`hold and polish waves ${theme}`, () => {
+  test.use(SIZES.phone);
+  const shot = async (p: Page, name: string) => { if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/${name}-${theme}.png`, fullPage: true }); };
+  const readable = async (p: Page) => { expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'wider than the screen').toBeLessThanOrEqual(0);
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]); };
+  const held = (cell: number, no: string, o: object = {}) => ({ cell_id: `hc${cell}`, batch_id: 'b8', batch_no: 'P1008', cell_no: cell, piece_type: 'block', piece_id: `bl${900 + cell}`, piece_no: no, code: null, reason: 'OK · dots', decision: 'OK',
+    held_at_cycle: 2, held_at: new Date(Date.now() - 3 * 86_400_000).toISOString(), height: 2.25, weight: 1.4, length: 10, width: 10, batch_waiting: false, machine: 'PE03', held_by: 'Test Lab', dept: 'Lab', ...o });
+  test('the workbench says machine and age, and releases an OK piece in one tap', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'hold_box', [held(4, 'B24001'), held(6, 'B24002', { decision: 'REJECT', reason: 'REJECT · crack' })]); await openAs(p, 'admin', theme, '/hold');
+    const row = p.locator('li[data-held="4"]'); await expect(row).toContainText('PE03 · 3 d');
+    await expect(p.locator('li[data-held="6"]').getByRole('button', { name: /^Release/ })).toHaveCount(0);   // a REJECT piece is not released
+    await readable(p); await shot(p, 'hold-release');
+    await row.getByRole('button', { name: /^Release/ }).click(); await typePin(p);
+    await expect.poll(() => lastSaved('hold.release')).toMatchObject({ cell_id: 'hc4', to: 'stock' });
+  });
+  test('a polish job says which wave of its packet it is', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'polish_board', { ...POLISH, open: POLISH.open.map((j, i) => (i === 0 ? { ...j, packet_waves: [{ id: 'PKT-35', no: 'PKT-35', wave: 2, left: 3 }] } : j)) });
+    await openAs(p, 'polish', theme, '/polish'); const w = p.locator('[data-packet-wave]').first(); await expect(w).toContainText('wave 2 · 3 still in it'); await w.scrollIntoViewIfNeeded(); await readable(p); await shot(p, 'polish-packet-wave');
+  });
+  test('issue says what is held and an Admin overrides with a reason', async ({ page: p, baseURL }) => {
+    const piece = (BOXES as { box_no: string; items: { id: string; no: string }[] }[]).find((b) => b.box_no === 'PKT-35')!.items[0];
+    await mockServer(p, baseURL!); await rpc(p, 'hold_box', [held(4, piece.no, { piece_id: piece.id })]); await openAs(p, 'admin', theme, '/polish?packet=PKT-35');
+    const h = p.locator('[data-held-out]'); await expect(h).toContainText('Hold: 1 piece left out'); await h.scrollIntoViewIfNeeded(); await readable(p);
+    await h.getByRole('button', { name: 'Override' }).click(); const d = p.getByRole('dialog', { name: 'Override hold' }); const go = d.getByRole('button', { name: 'Take out of hold to free stock' });
+    await expect(go).toBeDisabled(); await d.getByLabel('Why the hold is overridden').fill('needed today'); await readable(p); await shot(p, 'hold-override'); await go.click(); await typePin(p);
+    await expect.poll(() => lastSaved('hold.release')).toMatchObject({ cell_id: 'hc4', to: 'stock', override_reason: 'needed today' });
+  });
+  test('a batch shows department, packet, weight and the last polish', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'batch_facts', { initial_ct: 30, packets: [{ id: 'PKT-35', no: 'PKT-35', pcs: 5 }], polished: { at: '2027-01-01T06:00:00Z', pcs: 5, ct: 24.5 } });
+    await openAs(p, 'admin', theme, '/batch?id=b6'); const f = p.locator('[data-facts]'); await expect(f).toContainText('Now in:'); await expect(f).toContainText('Last polished 01 Jan 2027 · 24.50 ct'); await expect(f).toContainText('First weight 30.00 ct');
+    await expect(f.locator('[data-weight]')).not.toContainText('0.00 ct'); await f.scrollIntoViewIfNeeded(); await readable(p); await shot(p, 'batch-facts');
   });
 });
