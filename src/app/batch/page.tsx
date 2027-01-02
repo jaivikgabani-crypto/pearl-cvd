@@ -1,4 +1,5 @@
 'use client';
+import { BatchBoxes } from '@/components/boxes/SendBox';
 import FromPackets from '@/components/batch/FromPackets';
 import { usePeNames, peShown } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
@@ -197,6 +198,7 @@ function BatchInner() {
         </details>)}
 
       {id && <FromPackets id={id} online={online} />}
+      {id && online && <BatchBoxes batchId={id} />}
 
       {/* 5. every cycle of this run: Kodllin, paper sheet and this app (owner 24-12-2026) */}
       <RunHistory type="batch" id={id} pieces={inMachine.length || bat?.total_pieces} canLink={work('floor.load_batch')} canSheet={person?.role === 'admin'} />
