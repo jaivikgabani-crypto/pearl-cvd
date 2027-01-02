@@ -228,3 +228,6 @@ do $$ declare f record; r text; begin
       execute format('grant execute on function public.box_send_history(uuid), public.box_send_preview(uuid, text), public.box_send_boxes(uuid) to %I', r); end if;
   end loop;
 end $$;
+
+-- the three new read functions must be seen by the Data API at once
+notify pgrst, 'reload schema';
