@@ -1,4 +1,5 @@
 'use client';
+import { BatchBoxes } from '@/components/boxes/SendBox';
 import FromPackets from '@/components/batch/FromPackets';
 import { usePeNames, peShown } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
@@ -22,7 +23,7 @@ import { useSeedState } from '@/lib/seedState';
 import OpenJobCard, { useOpenJob } from '@/components/OpenJobCard';
 import { SeedStartLine, useSeedStarts } from '@/components/SeedStart';
 import { usePinGate } from '@/components/SignOff';
-import { act, type Batch, batchWhere, depositionHours, type FormerNo, formerList, hhmm, hoursSince, type Machine, STATE_LABEL, useFloor, batchHint, batchTitle, lastCycleNo, nextCycleNo } from '@/lib/floor';
+import { act, type Batch, batchWhere, depositionHours, type FormerNo, formerList, hhmm, hoursSince, type Machine, STATE_LABEL, useFloor, batchHint, batchTitle, lastCycleNo, nextCycleNo, canContinue } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { ensurePhotosUploaded, photoLinks, photoUrl, savePhoto } from '@/lib/photos';
@@ -164,6 +165,8 @@ function BatchInner() {
       </Card>
 
       {/* 3. the pieces can change only here and in Make a batch, before the cycle starts (owner 24-12-2026) */}
+      {/* one tap into the next cycle: Make a batch opens with these same pieces on their places */}
+      {still && canContinue(still) && !still.continued && can('floor.load_batch') && !isOwner(person, boot) && <Button kind="secondary" full href={`/batches?make=1&continue=${still.id}`}>Cycle {nextCycleNo(still)}: same pieces ({(still.cells ?? []).length})</Button>}
       {still && can('floor.start_cycle') && !isOwner(person, boot) && <BatchPieces b={still} held={pieces.filter((p) => p.held)} pieces={stock} saved={() => setRev((n) => n + 1)} />}
 
       {/* 4. pieces folded: open when needed */}
@@ -197,6 +200,7 @@ function BatchInner() {
         </details>)}
 
       {id && <FromPackets id={id} online={online} />}
+      {id && online && <BatchBoxes batchId={id} />}
 
       {/* 5. every cycle of this run: Kodllin, paper sheet and this app (owner 24-12-2026) */}
       <RunHistory type="batch" id={id} pieces={inMachine.length || bat?.total_pieces} canLink={work('floor.load_batch')} canSheet={person?.role === 'admin'} />

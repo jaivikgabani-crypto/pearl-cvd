@@ -89,7 +89,7 @@ export default function BatchPieces({ b, held, pieces, saved }: { b: Batch; held
         </div>
       </Sheet>}
       {askTrial && <TrialAsk n={1} close={() => setAskTrial(null)} onOk={() => { setAskTrial(null); askTrial(); }} />}
-      {picking && <PiecePicker pieces={bx.pieces} used={new Set((b.cells ?? []).map((c) => c.piece_id ?? ''))} onPick={(t, r) => put(t, r)} onClose={close} cellNo={sel?.cell_no ?? 0} title={picking === 'swap' ? `Swap piece ${sel?.cell_no}: which one goes in?` : 'Add: which piece goes in?'}
+      {picking && <PiecePicker pieces={bx.pieces} used={new Set((b.cells ?? []).map((c) => c.piece_id ?? ''))} inRun={b.cells ?? []} onPick={(t, r) => put(t, r)} onClose={close} cellNo={sel?.cell_no ?? 0} title={picking === 'swap' ? `Swap piece ${sel?.cell_no}: which one goes in?` : 'Add: which piece goes in?'}
         hMin={target != null ? Math.max(0, target - 0.2).toFixed(2) : ''} hMax={target != null ? (target + 0.2).toFixed(2) : ''} seedSize={Number(b.seed_size) || undefined}
         map={<HolderGrid mini D={g.D} size={g.size} label="Where the piece goes" className="mx-auto w-32 shrink-0" cells={g.cells.map((x) => ({ row: x.row, col: x.col, x: x.x, y: x.y, no: x.c?.cell_no ?? null,
           look: (sel ? x.c?.id === sel.id : x.row === spot?.row && x.col === spot?.col) ? 'target' : x.c ? x.c.piece_type : 'empty', aria: 'place' }))} />} />}

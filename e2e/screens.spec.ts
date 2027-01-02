@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test, type Locator } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
+import { canContinue } from '../src/lib/floor';
 import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, LASER, POLISH, PACKED, WAITING, YY } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
@@ -1180,4 +1181,78 @@ test('phone: the dock hides on scroll, and Escape closes the header menu', async
   const menu = p.getByRole('button', { name: /· Account$/ }); await menu.click(); const d = p.getByRole('dialog', { name: 'Sign out' }); await expect(d).toBeFocused();
   await p.keyboard.press('Escape'); await expect(d).toHaveCount(0); await expect(menu).toBeFocused();
   await ctx.close();
+});
+
+// "Send to Laser / Polish" for a whole vault box (0214): the server's list and totals, one PIN, never twice
+for (const theme of ['light', 'dark'] as const) test.describe(`send a whole box ${theme}`, () => {
+  test.use(SIZES.phone);
+  const pieces = [{ id: 'sb1', type: 'block', no: 'B22401', ct: 3.1, height: 2.4 }, { id: 'sb2', type: 'block', no: 'B22402', ct: 3.3, height: 2.6 }];
+  const plan = (more: object = {}) => ({ box_no: 'BOX-1', pieces, count: 2, chocolates: 0, blocks: 2, seeds: 0, ct: 6.4, about: false, blockers: [], running: [], on_batch: 0, sends: [], ...more });
+  const sent = (dest: 'laser' | 'polish') => [{ id: 'j1', box_no: 'BOX-1', dest, job_no: dest === 'laser' ? 'LJ/26-27/7' : 'PJ/26-27/7', pcs: 2, ct: 6.4, sent_at: new Date().toISOString(), by: 'Test Incharge', to: 'Test Laser', status: 'issued', pieces }];
+  const readable = async (p: Page) => { expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'wider than the screen').toBeLessThanOrEqual(0);
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]); };
+  for (const dest of ['laser', 'polish'] as const) test(`to ${dest}: box, count, total ct, one PIN, then it shows as sent`, async ({ page: p, baseURL }) => {
+    const Dest = dest === 'laser' ? 'Laser' : 'Polish';
+    await mockServer(p, baseURL!); await rpc(p, 'box_send_preview', plan()); await rpc(p, 'box_send_history', []);
+    await openAs(p, 'supervisor', theme, '/boxes?box=BOX-1'); await p.getByRole('button', { name: `Send to ${Dest}` }).click();
+    const s = p.getByRole('dialog', { name: `Send BOX-1 to ${Dest}` }); await expect(s).toContainText('2 blocks'); await expect(s).toContainText('6.40');
+    await s.getByLabel('Given to').selectOption({ index: 1 });
+    if (dest === 'laser') await s.getByRole('group', { name: 'Processes' }).getByRole('button', { name: 'Side DLC' }).click();
+    await readable(p); if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/box-send-${dest}-${theme}.png` });
+    await rpc(p, 'box_send_history', sent(dest));
+    await s.getByRole('button', { name: `Send 2 pcs to ${Dest} · PIN` }).click(); await typePin(p);
+    await expect.poll(() => lastSaved('vault.send')).toMatchObject({ dest, box_id: 'BOX-1', box_no: 'BOX-1', expect: ['sb1', 'sb2'], total_ct: 6.4, count: 2, confirm_running: false });
+    expect(SAVED.filter((x) => x.kind === 'vault.send'), 'one save').toHaveLength(1);
+    await expect(s).toHaveCount(0); await expect(p.locator(`[data-box-sent=${dest}]`)).toContainText(dest === 'laser' ? 'LJ/26-27/7' : 'PJ/26-27/7'); await expect(p.locator(`[data-box-sent=${dest}]`)).toContainText('by Test Incharge');
+  });
+  test('a second send and an empty box are a message, not a save', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'box_send_preview', plan({ pieces: [], count: 0, blocks: 0, ct: null, sends: sent('laser') })); await rpc(p, 'box_send_history', sent('laser'));
+    await openAs(p, 'admin', theme, '/boxes?box=BOX-1&send=laser'); const s = p.getByRole('dialog', { name: 'Send BOX-1 to Laser' });
+    await expect(s).toContainText('already sent to Laser as LJ/26-27/7'); await expect(s.getByRole('button', { name: /· PIN$/ })).toBeDisabled(); await readable(p);
+    await rpc(p, 'box_send_preview', plan({ pieces: [], count: 0, blocks: 0, ct: null })); await s.getByRole('button', { name: 'Close' }).click(); await p.getByRole('button', { name: 'Send to Polish' }).click();
+    const empty = p.getByRole('dialog', { name: 'Send BOX-1 to Polish' }); await expect(empty).toContainText('There is nothing in BOX-1 to send.'); await expect(empty.getByRole('button', { name: /· PIN$/ })).toBeDisabled();
+    expect(lastSaved('vault.send')).toBeUndefined();
+  });
+  test('a held piece stops the box; a growing run must be ticked', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'box_send_preview', plan({ blockers: [{ no: 'B22401', why: 'held' }] }));
+    await openAs(p, 'admin', theme, '/boxes?box=BOX-1&send=polish'); const s = p.getByRole('dialog', { name: 'Send BOX-1 to Polish' });
+    await expect(s.getByRole('alert')).toContainText('held'); await expect(s.getByRole('button', { name: /· PIN$/ })).toBeDisabled(); await readable(p);
+    await s.getByRole('button', { name: 'Close' }).click(); await rpc(p, 'box_send_preview', plan({ running: ['P1017'] })); await p.getByRole('button', { name: 'Send to Polish' }).click();
+    await s.getByLabel('Given to').selectOption({ index: 1 }); const go = s.getByRole('button', { name: /· PIN$/ }); await go.click(); await expect(s.getByRole('alert')).toContainText('Send anyway'); expect(lastSaved('vault.send')).toBeUndefined();
+    await s.getByRole('checkbox', { name: /Send anyway/ }).check(); await readable(p); await go.click(); await typePin(p);
+    await expect.poll(() => lastSaved('vault.send')).toMatchObject({ confirm_running: true, side: 'growth' });
+  });
+  for (const role of ['laser', 'owner'] as const) test(`${role} is not offered it, not even by the address`, async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await openAs(p, role, theme, '/boxes?box=BOX-1&send=laser');
+    await expect(role === 'laser' ? p.getByText('Only an Admin or a Shift Incharge opens the boxes.') : p.getByRole('tab', { name: 'Ledger (IN / OUT)' })).toBeVisible(); await expect(p.getByRole('button', { name: /^Send to (Laser|Polish)$/ })).toHaveCount(0); await expect(p.getByRole('dialog')).toHaveCount(0);
+  });
+  test('from a batch: the boxes that hold its pieces, each with the send', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'box_send_preview', plan()); await rpc(p, 'box_send_boxes', [{ id: 'BOX-1', box_no: 'BOX-1', name: 'Hold for Laser', role: 'hold_laser', pcs: 2 }]);
+    await openAs(p, 'admin', theme, '/batch?id=b6'); const s = p.getByRole('region', { name: 'In boxes' }); await expect(s).toContainText('2 pcs of this batch'); await s.scrollIntoViewIfNeeded(); await readable(p);
+    await s.getByRole('link', { name: 'Send BOX-1 to Polish' }).click(); await expect(p.getByRole('dialog', { name: 'Send BOX-1 to Polish' })).toContainText('6.40 ct');
+  });
+});
+
+// 0214: the next cycle in one tap, and a piece that is already in the run is said so, never "not available"
+for (const theme of ['light', 'dark'] as const) test.describe(`same pieces again ${theme}`, () => {
+  test.use(SIZES.phone);
+  const b6 = () => (FLOOR.batches as unknown as { id: string; cells: { piece_no: string }[] }[]).find((b) => b.id === 'b6')!;
+  test('one tap from the batch puts its pieces on the holder', async ({ page: p, baseURL }) => {
+    // a waiting batch with a finished cycle, as the app itself decides
+    const w = (FLOOR.batches as unknown as (Parameters<typeof canContinue>[0] & { id: string; continued?: unknown })[]).find((b) => canContinue(b) && !b.continued && (b.cells ?? []).length > 0 && (b.cells ?? []).every((c) => c.piece_id))!;
+    const n = w.cells!.length;
+    await mockServer(p, baseURL!); await openAs(p, 'admin', theme, `/batch?id=${w.id}`);
+    await p.getByRole('link', { name: new RegExp(`^Cycle \\d+: same pieces \\(${n}\\)$`) }).click();
+    await expect(p).toHaveURL(new RegExp(`continue=${w.id}`)); await expect(p.getByRole('textbox', { name: /^Piece \d+ .*height/i })).toHaveCount(n);
+    await none(p, /not available|is not free/i); expect(lastSaved('batch.next'), 'nothing saved before the PIN').toBeUndefined();
+  });
+  test('a piece of the run asked for again: already in this run', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/batch?id=b6');
+    await p.getByRole('button', { name: /^Empty place/ }).first().click(); const d = p.getByRole('dialog');
+    await d.getByRole('button', { name: 'Type / Search' }).click(); await d.getByRole('searchbox', { name: 'Search pieces' }).fill(b6().cells[0].piece_no);
+    await expect(d.getByRole('status').filter({ hasText: 'is already in this run: nothing to add' })).toBeVisible(); await expect(d.getByText('No available piece matches.')).toHaveCount(0);
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+    expect(lastSaved('batch.pieces')).toBeUndefined();
+  });
 });

@@ -34,6 +34,7 @@ import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 import { boxTitle, byRole, mayHold, piecesOnly, rememberBoxes, ROLE_COLOR, ROLE_RULE } from '@/lib/boxRole';
 import TakeOutAsk from '@/components/boxes/TakeOutAsk';
+import SendBox, { BoxSends } from '@/components/boxes/SendBox';
 import NoBoxBanner from '@/components/boxes/NoBoxBanner';
 import { lastCheckText } from '@/lib/boxLedger';
 import { isOwner, mayAct, mayBoxes, stationOf } from '@/lib/desk';
@@ -471,8 +472,9 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
         {checker && <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&check=1`)}>Physical check</Button>}
         {!!manifest?.length && <div className="col-span-2"><Button full onClick={() => router.push(`/boxlabels?box=${box.id}&no=${encodeURIComponent(box.box_no)}`)}>Print all labels in {boxName(box)} · {manifest.length}</Button></div>}
       </div>
+      {!isPkt(box) && <SendBox key={box.id} boxId={box.id} boxNo={box.box_no} open={sp.get('send')} />}
       <Tabs value={tab} onChange={setTab} items={[['stock', 'In the box'], ['ledger', 'Ledger (IN / OUT)']]} />
-      {tab === 'ledger' ? <BoxLedger key={box.id} boxId={box.id} title={boxName(box)} /> : <>
+      {tab === 'ledger' ? <>{!isPkt(box) && <BoxSends boxId={box.id} />}<BoxLedger key={box.id} boxId={box.id} title={boxName(box)} /></> : <>
       <section className={`rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-900 ${box.role ? ROLE_COLOR[box.role].strip : ''}`} aria-label="Box rule">
         <div className="flex items-center justify-between gap-2"><b>{p.label}</b>{edit && !rules && !box.role && <button className="text-sm font-semibold text-slate-900 underline" onClick={() => setRules({ name: box.name ?? '', purpose: box.purpose ?? 'any', auto: !!box.auto_fill })}>Change rules</button>}</div>
         <p>{p.rule}.</p>
