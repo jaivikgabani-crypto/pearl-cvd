@@ -61,12 +61,14 @@ test('utility reading: a lost answer keeps the id for the same values and gives 
   expect(sent[1]).toEqual(sent[0]); expect(sent[2].client_id).not.toBe(sent[0].client_id); expect(sent[2].id).not.toBe(sent[0].id);
 });
 
-test('Admin → People: shifts are the Owner’s', async ({ page, baseURL }) => {
+test('Admin → People: an Admin changes staff shifts and rights, never the Owner’s', async ({ page, baseURL }) => {
   await mockServer(page, baseURL!);
   await page.route('**/rest/v1/people?*', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify([
     { id: 'p-owner', name: 'Test Owner', role: 'admin', home_site_id: null, active: true, is_owner: true, shift: 'both' }, { id: 'p-operator', name: 'Test Operator', role: 'operator', home_site_id: null, active: true, is_owner: false, shift: 'day' }]) }));
   await openAs(page, 'admin', 'light', '/admin');
-  await expect(page.getByLabel('Test Operator shift')).toBeDisabled();
+  await expect(page.getByLabel('Test Operator shift')).toBeEnabled(); await expect(page.getByLabel('Test Owner shift')).toBeDisabled();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Test Operator' }).getByRole('button', { name: 'Rights' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Test Owner' }).getByRole('button', { name: 'Rights' })).toHaveCount(0);
 });
 
 // light mode text reads at WCAG AA (PR 5B): these screens all failed before

@@ -78,11 +78,10 @@ export default function Admin() {
 
 type Done = (m: string, level?: 'big' | 'small') => Promise<void>;
 function People({ sites, people, devices, siteName, done, setMsg }: { sites: Site[]; people: Person[]; devices: Device[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
-  // shifts and new rights are the Owner's (0213); an Admin may only take a right away. With no Owner yet, the Admin does both.
+  // shift roster (0148): the Admin changes shifts at any time; an Owner's shift and rights are changed only by an Owner (0213)
   const { boot, person } = useSession(); const ownerView = !!boot?.people.find((x) => x.id === person?.personId)?.owner;
   const [name, setName] = useState(''); const [role, setRole] = useState<Role>('operator'); const [site, setSite] = useState('');
   const noOwner = !people.some((p) => p.is_owner && p.active); const mayTouch = (p: Person) => ownerView || !p.is_owner;   // 0210
-  const ownerMay = ownerView || noOwner;   // 0213
   useEffect(() => { if (!site && sites[0]) setSite(sites[0].id); }, [sites, site]);
   return (
     <>
@@ -104,7 +103,7 @@ function People({ sites, people, devices, siteName, done, setMsg }: { sites: Sit
           <li key={p.id} className="flex flex-wrap items-center gap-2 p-3">
             <div className="mr-auto min-w-[9rem] basis-full sm:basis-auto"><div className="font-semibold">{p.name}{p.is_owner && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Owner</span>}</div><div className="text-xs text-slate-500">{roleLabel[p.role] ?? p.role} · {siteName(p.home_site_id)}</div></div>
             <label className="flex min-h-12 items-center gap-2 text-sm text-slate-600">Shift
-              <select className="h-12 rounded-xl border border-slate-300 bg-white px-2 text-slate-900 disabled:opacity-60" aria-label={`${p.name} shift`} value={p.shift ?? 'both'} disabled={!ownerMay}
+              <select className="h-12 rounded-xl border border-slate-300 bg-white px-2 text-slate-900 disabled:opacity-60" aria-label={`${p.name} shift`} value={p.shift ?? 'both'} disabled={!mayTouch(p) && !noOwner}
                 onChange={async (e) => {
                   const v = e.target.value as Shift; const { error } = await supabase().rpc('person_set_shift', { p_person: p.id, p_shift: v });
                   if (error) setMsg(error.message); else await done(`${p.name}: ${SHIFT_LABEL[v]} shift.`, 'small');
@@ -113,7 +112,7 @@ function People({ sites, people, devices, siteName, done, setMsg }: { sites: Sit
               const { error } = await supabase().rpc('admin_set_owner', { p_person: p.id, p_owner: !p.is_owner });
               if (error) setMsg(error.message); else await done(p.is_owner ? `${p.name} is no longer the owner.` : `${p.name} is the owner: the app opens the owner screen for them.`);
             }}>{p.is_owner ? 'Not owner' : 'Make owner'}</button>}
-            <RightsButton person={p} mayGive={ownerMay} done={done} setMsg={setMsg} />
+            {(mayTouch(p) || noOwner) && <RightsButton person={p} done={done} setMsg={setMsg} />}
             {mayTouch(p) && <><button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" onClick={async () => {
               const nn = window.prompt('New name', p.name)?.trim(); if (!nn || nn === p.name) return;
               const { error } = await supabase().rpc('admin_person_set', { p_person: p.id, p_name: nn });
@@ -208,7 +207,7 @@ function Machines({ sites, areas, machines, siteName, done, setMsg }: { sites: S
   );
 }
 
-function RightsButton({ person, mayGive, done, setMsg }: { person: Person; /** 0213: only the Owner gives a right */ mayGive: boolean; done: Done; setMsg: (m: string) => void }) {
+function RightsButton({ person, done, setMsg }: { person: Person; done: Done; setMsg: (m: string) => void }) {
   const [open, setOpen] = useState(false);
   const [perms, setPerms] = useState<{ code: string; label: string; grp: string }[]>([]);
   const [roleSet, setRoleSet] = useState<Set<string>>(new Set()); const [over, setOver] = useState<Record<string, boolean>>({});
@@ -228,18 +227,18 @@ function RightsButton({ person, mayGive, done, setMsg }: { person: Person; /** 0
     <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" onClick={() => setOpen(true)}>Rights</button>
     {open && <Sheet label={`Rights · ${person.name}`} title={`Rights · ${person.name} (${roleLabel[person.role] ?? person.role})`} close={() => setOpen(false)}>
       <div>
-        <p className="mb-3 text-xs text-slate-500">Grey = from the role. Tap to switch a right on or off just for this person; &ldquo;reset&rdquo; goes back to the role.{!mayGive && ' Only the Owner can give a right; you can take one away.'}</p>
+        <p className="mb-3 text-xs text-slate-500">Grey = from the role. Tap to switch a right on or off just for this person; &ldquo;reset&rdquo; goes back to the role.</p>
         {[...new Set(perms.map((x) => x.grp))].map((g) => (
           <div key={g} className="mb-3"><div className="mb-1 text-xs font-semibold text-slate-600">{g}</div>
             {perms.filter((x) => x.grp === g).map((x) => {
               const hasOver = x.code in over; const on = hasOver ? over[x.code] : roleSet.has(x.code);
               return (
                 <div key={x.code} className="flex min-h-12 items-center gap-2 border-b border-slate-100">
-                  <button onClick={() => void setRight(x.code, !on)} disabled={!on && !mayGive} aria-label={`${x.label}: ${on ? 'on' : 'off'}`}
-                    className={`h-8 w-14 shrink-0 rounded-full p-1 transition disabled:opacity-40 ${on ? (hasOver ? 'bg-emerald-600' : 'bg-emerald-300') : (hasOver ? 'bg-red-500' : 'bg-slate-300')}`}>
+                  <button onClick={() => void setRight(x.code, !on)} aria-label={`${x.label}: ${on ? 'on' : 'off'}`}
+                    className={`h-8 w-14 shrink-0 rounded-full p-1 transition ${on ? (hasOver ? 'bg-emerald-600' : 'bg-emerald-300') : (hasOver ? 'bg-red-500' : 'bg-slate-300')}`}>
                     <span className={`block h-6 w-6 rounded-full bg-white transition ${on ? 'translate-x-6' : ''}`} /></button>
                   <span className="flex-1 text-sm">{x.label}</span>
-                  {hasOver && (mayGive || over[x.code] || !roleSet.has(x.code)) && <button className="text-xs text-slate-900 underline" onClick={() => void setRight(x.code, null)}>reset</button>}
+                  {hasOver && <button className="text-xs text-slate-900 underline" onClick={() => void setRight(x.code, null)}>reset</button>}
                 </div>);
             })}
           </div>))}

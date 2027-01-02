@@ -1,29 +1,20 @@
--- 0213 (PR 5B): giving a right and changing a shift are the Owner's; a removed person keeps no role.
--- Before this, anyone with admin.manage could switch any right on (their own included), and a removed person still counted in
+-- 0213 (PR 5B): an Owner's rights and shift are changed only by an Owner; a removed person keeps no role.
+-- Before this, any Admin could change an Owner's rights or shift, and a removed person still counted in
 -- person_can / current_person_role, and could stay "active" or "Owner".
---   set_person_permission: an Owner's rights are changed only by an Owner; a change that GIVES a right needs an Owner. Taking away stays open to Admins.
---   person_set_shift: only an Owner (this replaces 0148, where the Admin changed shifts and the Owner only looked).
---   With no active Owner yet, an Admin may still do both (the owner_only rule of 0210).
+--   set_person_permission and person_set_shift: Admins (admin.manage) change everyone who is not an Owner, as before;
+--   an Owner is changed only by an Owner (owner_only, 0210). The Owner may now set shifts too (0148 had them read-only).
+--   With no active Owner, owner_only lets an Admin through.
 -- Additive and safe to run twice. Rollback: supabase/rollback/0213_rollback.sql.
 set lock_timeout = '10s';
 
-create or replace function public.has_owner() returns boolean language sql stable security definer set search_path to 'public' as $$
-  select exists (select 1 from people where is_owner and active and deleted_at is null) $$;
-revoke execute on function public.has_owner() from public;
-
 create or replace function public.set_person_permission(p_person uuid, p_code text, p_allowed boolean) returns jsonb
 language plpgsql security definer set search_path to 'public' as $$
-declare p people; had boolean; gets boolean;
+declare p people;
 begin
   if not can('admin.manage') then raise exception 'NOT_ALLOWED'; end if;
   select * into p from people where id = p_person and deleted_at is null for update;
   if p.id is null then raise exception 'NOT_FOUND'; end if;
   perform owner_only(p.is_owner);
-  -- the right as the role and the person's own switch give it, also for a switched-off person (it counts again when they are back)
-  had := p.role = 'admin' or coalesce((select allowed from person_permissions where person_id = p.id and code = p_code),
-                                      exists (select 1 from role_permissions where role = p.role and code = p_code));
-  gets := p.role = 'admin' or coalesce(p_allowed, exists (select 1 from role_permissions where role = p.role and code = p_code));
-  if gets and not had and not caller_is_owner() and has_owner() then raise exception 'OWNER_ONLY (only an Owner gives a right)'; end if;
   if p_allowed is null then delete from person_permissions where person_id = p.id and code = p_code;
   else insert into person_permissions(person_id, code, allowed, updated_by) values (p.id, p_code, p_allowed, current_person_id())
        on conflict (person_id, code) do update set allowed = excluded.allowed, updated_at = now(), updated_by = excluded.updated_by;
@@ -33,13 +24,13 @@ end $$;
 
 create or replace function public.person_set_shift(p_person uuid, p_shift text) returns jsonb
 language plpgsql security definer set search_path to 'public' as $$
-declare old text; me uuid := current_person_id();
+declare old text; boss boolean; me uuid := current_person_id();
 begin
   if not can('admin.manage') then raise exception 'NOT_ALLOWED'; end if;
-  if not caller_is_owner() and has_owner() then raise exception 'OWNER_ONLY (only an Owner changes a shift)'; end if;
   if p_shift is null or p_shift not in ('day', 'night', 'both', 'off') then raise exception 'BAD_SHIFT'; end if;
-  select shift into old from people where id = p_person and deleted_at is null;
+  select shift, is_owner into old, boss from people where id = p_person and deleted_at is null for update;
   if not found then raise exception 'NOT_FOUND'; end if;
+  perform owner_only(boss);
   if old is distinct from p_shift then
     update people set shift = p_shift where id = p_person;
     insert into shift_changes(person_id, old_shift, new_shift, changed_by, device_id) values (p_person, old, p_shift, me, (current_device()).id);

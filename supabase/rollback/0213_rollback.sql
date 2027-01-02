@@ -32,7 +32,7 @@ end $$;
 
 create or replace function public.person_can(p_person uuid, p_code text) returns boolean
 language sql stable security definer set search_path to 'public' as $$
-  select case when p.role = 'admin' then not (p.is_owner and p_code = 'stock.boxes')
+  select case when p.role = 'admin' then not (p.is_owner and p_code = 'stock.boxes')   -- the owner only looks
               else coalesce((select pp.allowed from person_permissions pp where pp.person_id = p.id and pp.code = p_code),
                             exists (select 1 from role_permissions rp where rp.role = p.role and rp.code = p_code)) end
   from people p where p.id = p_person and p.active
@@ -41,7 +41,6 @@ create or replace function public.current_person_role() returns app_role
 language sql stable security definer set search_path = public as $$
   select role from people where id = current_person_id()
 $$;
-drop function if exists public.has_owner();
 
 do $r$ begin
   if to_regclass('public.people_removed_0213') is null then return; end if;
