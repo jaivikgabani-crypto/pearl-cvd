@@ -193,3 +193,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2027-01-02 One-off: PKT-56 re-weighed, 7 lots packed in BOX-5 as PKT-66 to PKT-72 (new batch P1174).
 2027-01-02 One-off: PE09 JAN-01-27 (P1175) ready for C1, 51 seeds S20562-S20612, LJ/0061 + LJ/0050 closed.
 2027-01-02 BOX-5 send fix: lots between cycles now go, one job per batch (0215, not applied).
+2027-01-02 One-off: P1174 + PKT-72 renamed PE04 AUG-02-26 -> PE14 AUG-02-26 (names only).
