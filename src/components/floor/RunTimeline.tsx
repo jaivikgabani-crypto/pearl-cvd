@@ -26,7 +26,7 @@ const FILL: Record<PhaseKind, string> = { pumpdown: 'bg-slate-400', treatment: '
 const MIN = 60_000;
 
 type Signal3 = { t: string; unit: string; key: string; /** the reading form's key */ manual?: string };
-const MAIN: Signal3[] = [{ t: 'Temp', unit: '°C', key: 'temperature_c', manual: 'temp' }, { t: 'Power', unit: 'W', key: 'fp_w', manual: 'power' }, { t: 'Pressure', unit: 'Torr', key: 'pres_chamber_torr', manual: 'chamber' }];
+const MAIN: Signal3[] = [{ t: 'Temp', unit: '°C', key: 'temperature_c', manual: 'temp' }, { t: 'Power', unit: 'W', key: 'fp_w', manual: 'power' }, { t: 'Pressure', unit: 'Torr', key: 'pres_chamber_torr', manual: 'chamber' }, { t: 'Plenum', unit: 'Torr', key: 'pres_plenum_torr', manual: 'plenum' }];
 const gases = (raw: boolean): Signal3[] => [{ t: 'H2', unit: 'sccm', key: 'h2', manual: 'h2' },
   ...(raw ? ['ch4', 'n2', 'co2', 'ar'].map((g) => ({ t: g === 'ar' ? 'Ar' : g.toUpperCase(), unit: 'sccm', key: g, manual: g })) : []),
   ...PLC_PARAMS.filter((p) => p.key.endsWith('_drift')).map((p) => ({ t: p.label, unit: '%', key: p.key }))];
@@ -80,7 +80,9 @@ export default function RunTimeline({ entries, readings, signal, segments, start
       <section aria-label="Signals" className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <p data-readout className="min-w-0 flex-1 rounded-full bg-slate-500/10 px-3 py-1.5 text-xs font-semibold tabular-nums text-slate-900">{cursor === null ? <span className="font-normal text-slate-600">Drag across a chart to read any moment</span>
-            : [when(cursor), ...charts.slice(0, 3).map((c) => { const v = read(c.pts); return v === null ? null : `${fmtN(v)} ${c.unit}`; })].filter(Boolean).join(' · ')}</p>
+            : [when(cursor), ...MAIN.map((s) => { const c = charts.find((x) => x.key === s.key); const v = c ? read(c.pts) : null;
+              if (s.key !== 'pres_plenum_torr') return v === null ? null : `${fmtN(v)} ${s.unit}`;
+              return `Plenum ${v === null ? '—' : `${fmtN(v)} ${s.unit}`}`; })].filter(Boolean).join(' · ')}</p>
           <button type="button" aria-pressed={gas} onClick={() => setGas((x) => !x)} className={`press ui-chip h-11 shrink-0 rounded-xl px-3.5 text-sm font-medium ${gas ? 'ui-on' : ''}`}>Gas</button>
         </div>
         {!charts.length && <p className="surface p-3 text-sm text-slate-700">{connected && !series ? 'Loading the machine log…' : 'No values in this range.'}</p>}

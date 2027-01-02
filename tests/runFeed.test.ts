@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandOf, byShiftGroup, type FeedEntry, feedCounts, filtered, isAlert, isOkay, mergeDefects, metricText, observed, readingMetrics, shiftOf, shotName, splitRemark } from '../src/lib/runFeed';
+import { bandOf, byShiftGroup, type FeedEntry, feedCounts, filtered, isAlert, isOkay, mergeDefects, metricText, observed, readingMetrics, shiftOf, paramChips, splitRemark } from '../src/lib/runFeed';
 
 const e = (id: string, at: string, x: Partial<FeedEntry> = {}): FeedEntry => ({ id, at, type: 'reading', by: 'Ravi', lines: [], changes: [], photos: [], quiet: true, ...x });
 const ist = (s: string) => new Date(`${s}+05:30`).toISOString();
@@ -57,5 +57,10 @@ describe('filters and counts', () => {
     const m = readingMetrics([{ k: 'temp', v: 893 }, { k: 'power', v: 7980 }, { k: 'chamber', v: 105 }, { k: 'h2', v: 500 }], [{ k: 'temp', v: 890 }, { k: 'power', v: 7980 }]);
     expect(m.map(metricText)).toEqual(['893 °C (+3)', '7980 W', '105 Torr']);
   });
-  it('reading photos are named in the order the form asks for them', () => expect([0, 1, 2, 3].map(shotName)).toEqual(['Plasma', 'Seeds', 'Screen', 'Photo 4']));
+  it('a set point and its actual are one chip, actual of set', () => {
+    const word: Record<string, string> = { temp: 'Temp', ref_power: 'Reflected power', chamber_set: 'Chamber set', chamber: 'Chamber act.', plenum_set: 'Plenum set', plenum: 'Plenum act.' };
+    const out = paramChips([{ k: 'temp', v: 940 }, { k: 'ref_power', v: 0 }, { k: 'chamber_set', v: 100 }, { k: 'chamber', v: 98 }, { k: 'plenum_set', v: 60 }], (k) => word[k], (k) => (k === 'temp' ? '°C' : k === 'ref_power' ? 'W' : ''));
+    expect(out.map((c) => c.text)).toEqual(['Temp 940 °C', 'Refl 0 W', 'Chamber 98 / 100', 'Plenum — / 60']);
+    expect(out[2].keys).toEqual(['chamber', 'chamber_set']);
+  });
 });
