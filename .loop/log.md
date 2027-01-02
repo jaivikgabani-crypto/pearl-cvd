@@ -189,3 +189,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-31 PR #186: held pieces in no packet (OK and REJECT) need packet + label before a Vault box, also when recorded in one; no migration.
 2026-12-31 PR: Make a batch is one polished-first flow (majority wins = next cycle); closed batches no longer keep polished pieces in_batch; migration 0205 (not applied).
 2027-01-02 PR 5B: passkey prompts, plate photo size, labels, once-only saves, Owner-only rights/shifts (0213, not applied), light contrast.
+2027-01-02 One-off: PKT-56 re-weighed, 7 lots packed in BOX-5 as PKT-66 to PKT-72 (new batch P1174).
