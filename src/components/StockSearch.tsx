@@ -37,9 +37,10 @@ export function pieceQuery(q: string, type: PieceType): string | null {
   return type === 'chocolate' ? raw.replace(/^c(\d+)$/i, 'CH_$1') : raw;
 }
 
-export default function StockSearch({ q, online, packets, boxes, admin, mayOpenBoxes, sel, setSel, view, setView, reload }: {
+export default function StockSearch({ q, online, packets, boxes, admin, mayOpenBoxes, sel, setSel, view, setView, reload, every, onCounts }: {
   q: string; online: boolean; /** null = still loading */ packets: Box[] | null; boxes: Box[] | null; admin: boolean; mayOpenBoxes: boolean;
-  sel: Ticked; setSel: Dispatch<SetStateAction<Ticked>>; view: 'list' | 'photos'; setView: (v: 'list' | 'photos') => void; /** bumped after a correction */ reload: number }) {
+  sel: Ticked; setSel: Dispatch<SetStateAction<Ticked>>; view: 'list' | 'photos'; setView: (v: 'list' | 'photos') => void; /** bumped after a correction */ reload: number;
+  /** the "All" chip with nothing typed: what is in stock of every form */ every?: boolean; onCounts?: (c: Record<string, number>) => void }) {
   // the server is asked after the typing pauses; what the phone already has answers at once
   const [asked, setAsked] = useState(q.trim());
   useEffect(() => { const t = setTimeout(() => setAsked(q.trim()), 250); return () => clearTimeout(t); }, [q]);
@@ -50,6 +51,7 @@ export default function StockSearch({ q, online, packets, boxes, admin, mayOpenB
     return { packets: make('packets'), seed: make('seed'), block: make('block'), chocolate: make('chocolate'), moly: make('moly'), purchases: make('purchases'), jobs: make('jobs') };
   }, [report]);
   const typed = q.trim();
+  useEffect(() => { onCounts?.(Object.fromEntries(Object.entries(counts).flatMap(([k, v]) => (v.q === (k === 'seed' || k === 'block' || k === 'chocolate' || k === 'purchases' ? asked : typed) && v.n != null ? [[k, v.n]] : [])))); }, [counts, asked, typed]);   // eslint-disable-line react-hooks/exhaustive-deps
   const { laser } = useLaser(); const { board } = usePolish();
   const shelf = useMemo(() => inVault(boxes ?? [], awayMap(laser, board)), [boxes, laser, board]);
   const k = typed.toLowerCase().replace(/[\s_-]/g, '');
@@ -69,23 +71,23 @@ export default function StockSearch({ q, online, packets, boxes, admin, mayOpenB
             <span className="text-xs tabular-nums text-slate-600">{[inside && `${inside} packet${inside === 1 ? '' : 's'}`, chocs && `${chocs} chocolate${chocs === 1 ? '' : 's'}`].filter(Boolean).join(' · ') || `${b.items.length} pcs`}</span></Link></li>; })}</ul>
       </section>}
       <PacketStock packets={packets} q={typed} onCount={(n) => on.packets(typed, n)} />
-      {FORMS.map(([t, name]) => <Pieces key={t} type={t} name={name} q={asked} online={online} packets={packets} sel={sel} setSel={setSel} photos={view === 'photos'} onCount={on[t]} reload={reload} />)}
+      {FORMS.map(([t, name]) => <Pieces key={t} type={t} name={name} q={asked} every={every} online={online} packets={packets} sel={sel} setSel={setSel} photos={view === 'photos'} onCount={on[t]} reload={reload} />)}
       <Molies q={typed} online={online} admin={admin} onCount={on.moly} />
-      <Purchases q={asked} online={online} onCount={on.purchases} />
+      <Purchases q={asked} online={online} onCount={on.purchases} every={every} />
       <div className="space-y-3 empty:hidden"><SearchResults q={typed} only={['Runs', 'Laser', 'Polish', 'Hold']} onCount={(n) => on.jobs(typed, n)} /></div>
-      {!done && <p aria-live="polite" className="px-1 text-sm text-slate-600">Searching every form…</p>}
-      {nothing && <p className="surface p-3 text-sm text-slate-700">Nothing found for “{typed}” in any form.</p>}
+      {!every && !done && <p aria-live="polite" className="px-1 text-sm text-slate-600">Searching every form…</p>}
+      {!every && nothing && <p className="surface p-3 text-sm text-slate-700">Nothing found for “{typed}” in any form.</p>}
     </div>);
 }
 
-function Pieces({ type, name, q, online, packets, sel, setSel, photos, onCount, reload }: { type: PieceType; name: string; q: string; online: boolean; packets: Box[] | null;
+function Pieces({ type, name, q, online, packets, sel, setSel, photos, onCount, reload, every }: { every?: boolean; type: PieceType; name: string; q: string; online: boolean; packets: Box[] | null;
   sel: Ticked; setSel: Dispatch<SetStateAction<Ticked>>; photos: boolean; onCount: Report; reload: number }) {
   const [got, setGot] = useState<{ q: string; rows: Row[]; total: number } | null>(null); const [limit, setLimit] = useState({ q, n: STEP }); const [err, setErr] = useState(false); const [again, setAgain] = useState(0);
   const n = limit.q === q ? limit.n : STEP; const words = pieceQuery(q, type);
   useEffect(() => {
-    if (!words || !online) { setGot({ q, rows: [], total: 0 }); setErr(false); onCount(q, words && !online ? null : 0); return; }
+    if ((!words && !(every && !q)) || !online) { setGot({ q, rows: [], total: 0 }); setErr(false); onCount(q, words && !online ? null : 0); return; }
     let stop = false; setErr(false);
-    void supabase().rpc('stock_search_f', { p_type: type, p_q: words, p_status: 'all', p_band: null, p_f: { color: null, view: null }, p_limit: n, p_offset: 0 }).then(async ({ data, error }) => {
+    void supabase().rpc('stock_search_f', { p_type: type, p_q: words ?? '', p_status: every && !q ? 'available' : 'all', p_band: null, p_f: { color: null, view: null }, p_limit: n, p_offset: 0 }).then(async ({ data, error }) => {
       if (stop) return;
       if (error || !data) { setErr(true); onCount(q, 0); return; }
       const d = data as { total: number; rows: Row[] }; setGot({ q, rows: d.rows ?? [], total: d.total ?? 0 }); onCount(q, d.total ?? 0);
@@ -137,10 +139,10 @@ function Molies({ q, online, admin, onCount }: { q: string; online: boolean; adm
     <MolyRegister q={q} online={online} admin={admin} onChange={reload} /></section>;
 }
 
-function Purchases({ q, online, onCount }: { q: string; online: boolean; onCount: Report }) {
+export function Purchases({ q, online, onCount, every }: { q: string; online: boolean; onCount: Report; every?: boolean }) {
   const { rows, err, reload } = useList<Purchase>(online, () => supabase().from('purchases').select('id, purchase_no, purchase_date, kind, total_pcs, weight_ct, party:parties(name)').order('created_at', { ascending: false }).limit(500));
   const day = (d: string) => d.split('-').reverse().join('-'); const k = q.toLowerCase();
-  const list = !k ? [] : (rows ?? []).filter((p) => [p.purchase_no, p.party?.name, lotCode(p.purchase_no), day(p.purchase_date)].some((x) => x?.toLowerCase().includes(k)));
+  const list = !k ? (every ? rows ?? [] : []) : (rows ?? []).filter((p) => [p.purchase_no, p.party?.name, lotCode(p.purchase_no), day(p.purchase_date)].some((x) => x?.toLowerCase().includes(k)));
   const n = rows ? list.length : null;
   useEffect(() => { onCount(q, n); }, [q, n, onCount]);
   if (err) return <Failed what="purchases" retry={reload} />;

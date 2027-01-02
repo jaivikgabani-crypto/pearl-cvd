@@ -38,11 +38,12 @@ import PolishResend from '@/components/polish/Resend';
 import { MachinePick, pickFacts } from '@/components/laser/MachineSheet';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
-import { type Handover, type HandoverKind, type HandoverPiece, KIND_LABEL, ofKinds, recallable, useHandovers, waitsFor } from '@/lib/handover';
+import { type Handover, type HandoverKind, type HandoverPiece, KIND_LABEL, ofKinds, recallable, refreshHandovers, useHandovers, waitsFor } from '@/lib/handover';
 import { lotOf, lotRef } from '@/lib/lot';
 import { piecesText, useLaser } from '@/lib/laser';
 import { returnAvgHeight } from '@/lib/polishReturn';
 import { usePolish } from '@/lib/polish';
+import { poll } from '@/lib/shared';
 import { useSession } from '@/lib/session';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -81,19 +82,20 @@ function SentPackets({ h }: { h: Handover }) {
   return <div className="space-y-2">{stay && <p className="text-sm font-semibold text-slate-900">Only a part came: {stay}.</p>}<PacketCards list={h.packets} job={job} strong={!!stay} /></div>;
 }
 
-export function HandoverItem({ h, children, open: opened = true, found }: { h: Handover; children?: React.ReactNode; open?: boolean; /** its label was scanned: opened and marked */ found?: boolean }) {
+export function HandoverItem({ h, children, open: opened = true, found, waits }: { h: Handover; children?: React.ReactNode; open?: boolean; /** its label was scanned: opened and marked */ found?: boolean; /** said instead of the usual "Waiting for …" */ waits?: string }) {
   const open = opened || !!found;
   // a lot sent by the laser: each piece says height before → after, on the polish card too (0157)
   const p = (h.pieces ?? []).map((x) => { const s = h.send?.items.find((y) => !y.rest && y.no === x.no); return s ? { ...x, before: x.before ?? s.before, height: s.after ?? x.height } : x; });
   const polish = h.kind === 'polish' || h.kind === 'polish_return';
-  const head = h.status === 'rejected' ? `Turned back by ${h.by ?? h.to ?? '?'}` : h.mine ? (h.gate ? (h.to_me === false && h.to ? `Sent to ${h.to} · you may approve it too` : 'Your approval') : h.polish_send ? null : h.to_me === false && h.to ? `Issued to ${h.to}` : null) : `Waiting for ${waitsFor(h)} approval`;
+  const ready = h.mine && h.kind === 'polish' && !h.gate && h.status !== 'rejected';
+  const head = h.status === 'rejected' ? `Turned back by ${h.by ?? h.to ?? '?'}` : h.mine ? (h.gate ? (h.to_me === false && h.to ? `Sent to ${h.to} · you may approve it too` : 'Your approval') : h.polish_send ? null : h.to_me === false && h.to ? `Issued to ${h.to}` : ready ? 'Ready to receive' : null) : waits ?? `Waiting for ${waitsFor(h)} approval`;
   return (
     <div id={`hand-${h.id}`} data-found={found || undefined} className={`scroll-mt-24 rounded-2xl ${found ? 'ring-4 ring-slate-900' : ''}`}>
       {found && <p className="px-5 py-2 text-sm font-semibold text-slate-900" role="status">This is the scanned lot. Check it, then sign.</p>}
       {/* pieces, ct and height are the three numbers of the card (24-12-2026, was a "Total" line under the pieces) */}
       <LotCard byPiece={polish} lot={handLot(h)} stats={handStats(h, p)} age={{ h: null, text: `Sent ${when(h.sent_at)}` }} refNo={lotRef(h.gate ? 'To polish: approval' : KIND_LABEL[h.kind] ?? h.kind, h.ref_no)}
         chips={[facedBy(h.send?.processes) && 'Faced', ...(polish ? sideChips(h.what).map((x) => x[0].toUpperCase() + x.slice(1)) : [])]}
-        pills={head && <CardPill tone={h.status === 'rejected' ? 'no' : 'wait'}>{head}</CardPill>}>
+        pills={head && <CardPill tone={h.status === 'rejected' ? 'no' : ready && h.to_me !== false ? 'ok' : 'wait'}>{head}</CardPill>}>
       {/* every card says the way in full (owner 23-12-2026); was only the lot polish sent (0159) */}
       <RouteLine r={handRoute(h)} />
       {h.status === 'rejected' && h.reason && <div className="text-sm font-medium text-red-700">Reason: {h.reason}</div>}
@@ -167,6 +169,11 @@ export default function Incoming({ focus: linked, compact, showOthers, kinds, no
   const all = useHandovers(); const { handovers, reload } = all;
   const mine = ofKinds(all.mine, kinds), back = ofKinds(all.back, kinds), sent = ofKinds(all.sent, kinds), others = ofKinds(all.others, kinds);
   const { gate, pinEl } = usePinGate();
+  // 02-01-2027: on /polish the polish operator sees a lot the laser sent while it still waits for its approval, with Receive off. Once it is
+  // approved it becomes their own "Ready to receive" card: asked every 10 s while one waits, so it turns without a reload
+  const gated = person?.role === 'polish' && kinds?.includes('polish') ? others.filter((x) => x.gate === 'polish' && x.status !== 'rejected') : [];
+  const pid = person?.personId; const waitingGate = gated.length > 0;
+  useEffect(() => (pid && waitingGate ? poll(() => { void refreshHandovers(pid, true); }, 10_000) : undefined), [pid, waitingGate]);
   const shown = [...mine, ...back, ...sent, ...others]; const texts = useLotTexts(shown.map(handLot)); const name = (h: Handover) => texts[shown.findIndex((x) => x.id === h.id)] ?? 'the pieces';
   const [mode, setMode] = useState<{ id: string; m: 'reject' | 'override' | 'fix'; /** an admin corrects it for polish */ why?: string } | null>(null);
   // scan a lot to find its card (owner 23-12-2026): the card is opened, marked and brought into view. A scan never accepts: the PIN does
@@ -181,7 +188,7 @@ export default function Incoming({ focus: linked, compact, showOthers, kinds, no
     // a code no waiting piece is known by here: ask the server which hand-over it is in (a barcode, a number of the chocolate the pieces came from)
     if (!f.ids.length && !f.note && navigator.onLine) { const { data } = await supabase().rpc('scan_lookup', { p_code: normalizeScan(raw) }); const hit = data as ScanHit | null;
       const by = hit?.handover_id ? every.filter((h) => h.id === hit.handover_id) : hit?.no ? every.filter((h) => h.pieces?.some((p) => p.no === hit.no)) : []; f = { ids: by.map((h) => h.id), sure: by.length === 1 }; }
-    const go = (h: Handover): ScanReply => { const here = [...mine, ...back, ...sent, ...(showOthers || plainAdmin ? others.filter((x) => x.status !== 'rejected') : [])].some((x) => x.id === h.id);
+    const go = (h: Handover): ScanReply => { const here = [...mine, ...back, ...sent, ...gated, ...(showOthers || plainAdmin ? others.filter((x) => x.status !== 'rejected') : [])].some((x) => x.id === h.id);
       if (here) { setScanned(h.id); setAsking(false); } else router.push(`/receive?h=${h.id}`);
       return { ok: true, done: true, text: `Found: ${amount(h)} · ${routeText(handRoute(h))}` }; };
     const hits = f.ids.map((id) => every.find((h) => h.id === id)!);
@@ -195,7 +202,7 @@ export default function Incoming({ focus: linked, compact, showOthers, kinds, no
     await act(kind, payload, person.id); setMode(null); if (h) took(h); void reload();
   });
   const order = (l: Handover[]) => (focus ? [...l].sort((a, b) => Number(b.id === focus) - Number(a.id === focus)) : l);
-  if (compact && !after.length && !mine.length && !back.length && !sent.length && !(showOthers && others.some((h) => h.status !== 'rejected'))) return null;
+  if (compact && !after.length && !mine.length && !back.length && !sent.length && !gated.length && !(showOthers && others.some((h) => h.status !== 'rejected'))) return null;
   return (
     <section aria-label="Incoming — confirm receipt" className="grid gap-3">
       <div className="flex items-center justify-between gap-2"><h2 className="text-[15px] font-semibold text-slate-700">Incoming — confirm receipt{mine.length ? ` (${mine.length})` : ''}</h2>
@@ -219,6 +226,10 @@ export default function Incoming({ focus: linked, compact, showOthers, kinds, no
               <Button big onClick={() => run('handover.confirm', `Accept ${amount(h)}`, { id: h.id, ref_no: h.ref_no }, h)}>Accept with PIN · {amount(h)}</Button>
               <Button kind="secondary" onClick={() => setMode({ id: h.id, m: 'reject' })}>Reject / Mismatch</Button>
             </div>)}
+        </HandoverItem>))}
+      {gated.map((h) => (
+        <HandoverItem key={h.id} h={h} found={h.id === focus} open={false} waits={`Pending approval from ${h.to ? `${h.to} / ` : ''}Shift In-Charge`}>
+          <div className="mt-3"><Button big disabled>Receive</Button></div>
         </HandoverItem>))}
       {/* turned back by the Lab Office (0159): polish corrects it and sends it again */}
       {back.length > 0 && <h2 className="text-[15px] font-semibold text-slate-700">Turned back to polish ({back.length})</h2>}
@@ -247,11 +258,11 @@ export default function Incoming({ focus: linked, compact, showOthers, kinds, no
               : recallable(h) ? <Button kind="secondary" onClick={() => run('handover.recall', `Recall ${name(h)}`, { id: h.id, ref_no: h.ref_no })}>Recall / Cancel</Button> : null}
           </div>}
         </HandoverItem>))}
-      {(showOthers || plainAdmin) && others.filter((h) => h.status !== 'rejected').length > 0 && (
+      {(showOthers || plainAdmin) && others.filter((h) => h.status !== 'rejected' && !gated.includes(h)).length > 0 && (
         <>
           <h2 className="text-[15px] font-semibold text-slate-700">Waiting for others</h2>
           <p className="text-sm text-slate-500">The next step for these is blocked until the receiver accepts on their own phone.</p>
-          {order(others.filter((h) => h.status !== 'rejected')).map((h) => (
+          {order(others.filter((h) => h.status !== 'rejected' && !gated.includes(h))).map((h) => (
             <HandoverItem key={h.id} h={h} found={h.id === focus} open={false}>
               {plainAdmin && !h.gate && (mode?.id === h.id && mode.m === 'override' ? (
                 <ReasonBox id={`ovr-${h.id}`} label={`Why can ${h.to ?? 'the receiver'} not accept?`} placeholder="e.g. on leave today, phone broken" button="Accept as admin"
