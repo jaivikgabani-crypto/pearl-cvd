@@ -44,20 +44,6 @@ const I = {
   scan: 'M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M7 12h10',
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
 };
-const MAP = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" preserveAspectRatio="none">'
-  + '<defs><linearGradient id="r" x1="0" x2="1"><stop offset="0" stop-color="#f00"/><stop offset="1" stop-color="#000"/></linearGradient>'
-  + '<linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#0f0"/><stop offset="1" stop-color="#000"/></linearGradient>'
-  + '<filter id="b"><feGaussianBlur stdDeviation="7"/></filter></defs>'
-  + '<rect width="200" height="100" fill="url(#r)"/><rect width="200" height="100" fill="url(#g)" style="mix-blend-mode:screen"/>'
-  + '<rect x="14" y="14" width="172" height="72" rx="36" fill="rgb(128,128,0)" filter="url(#b)"/></svg>');
-/** the lens filter used by .lg-refract (globals.css); only Chromium runs it inside backdrop-filter */
-const RefractFilter = () => (
-  <svg aria-hidden width="0" height="0" className="pointer-events-none absolute" style={{ position: 'absolute' }}>
-    <filter id="lg-refract" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
-      <feImage href={MAP} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map" />
-      <feDisplacementMap in="SourceGraphic" in2="map" scale="36" xChannelSelector="R" yChannelSelector="G" />
-    </filter>
-  </svg>);
 const LAST_PERSON = 'pearl-last-person';
 const Icon = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden><path d={d} /></svg>);
@@ -151,12 +137,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
     const mo = new MutationObserver(sync); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     const stop = watchSystemTheme(); return () => { mo.disconnect(); stop(); };
   }, []);
-  // real refraction on Android (Chromium runs SVG filters in backdrop-filter; iPhone Safari and Firefox do not)
-  useEffect(() => {
-    const ua = navigator.userAgent; const chromium = /Chrome\/\d+/.test(ua) && !/Edg\/|OPR\/|SamsungBrowser/.test(ua) && !/iPhone|iPad|iPod/.test(ua);
-    const reduced = matchMedia('(prefers-reduced-transparency: reduce)').matches;
-    document.documentElement.toggleAttribute('data-refract', chromium && !reduced);
-  }, []);
   // phones: load the barcode reader in the background so the first scan is instant
   useEffect(() => {
     if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return;
@@ -201,7 +181,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const onIdx = places.findIndex((n) => n.on);
   // Scan has its own button, it is not a More page (plan 16-12-2026: /scan lit up More)
   // station people get More too (sync, help, boxes, maintenance, sign out), listing only their route table (more/page.tsx)
-  const more = { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' && !path.startsWith('/scan') };
+  const more: (typeof all)[number] = { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' && !path.startsWith('/scan') };
   return (
     <div className="min-h-dvh lg:pl-60 print:pl-0">
       <header data-app-bar className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-2 lg-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
@@ -211,20 +191,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <span className="block truncate text-xs text-slate-500">{boot?.site.name ?? '…'}</span></span>
         </Link>
         <SyncBadge />
-        {/* one button in the header (01-01-2027): search, scan, look and sign out are in its menu; without a person only light / dark is left */}
+        {/* search and scan are one tap from every screen (owner 02-01-2027); the avatar holds only the look and sign out */}
+        {person && can('stock.view') && <div role="group" aria-label="Search and scan" className="btn-glass flex h-11 shrink-0 items-center rounded-full">
+          <button type="button" onClick={() => setSearching(true)} aria-label="Search" title="Search" className="press flex h-11 w-11 items-center justify-center rounded-full text-slate-700"><Icon d={I.search} className="h-5 w-5" /></button>
+          <Link href="/scan" onClick={() => window.dispatchEvent(new Event(SCAN_AGAIN))} aria-label="Scan" title="Scan" className="press flex h-11 w-11 items-center justify-center rounded-full text-slate-700"><Icon d={I.scan} className="h-5 w-5" /></Link>
+        </div>}
         {!person && <button onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Light mode' : 'Dark mode'} className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700"><Icon d={dark ? I.sun : I.moon} className="h-5 w-5" /></button>}
-        {person && <button onClick={() => setAskOut(true)} aria-label={`${person.name} · Sign out, search and scan`} title={`${person.name} · search, scan, sign out`} className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-slate-800">
+        {person && <button onClick={() => setAskOut(true)} aria-label={`${person.name} · Account`} title={`${person.name} · light / dark, sign out`} className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-slate-800">
           {person.name.replace(/[()]/g, '').split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</button>}
       </header>
       {person && searching && <SearchSheet close={() => setSearching(false)} />}
       {/* owner 14-12-2026: on a shared phone one person signs out, then "Who are you?" lets the next pick their name and enter their PIN */}
       {person && askOut && <SignOutSheet name={person.name} where={[boot?.device.label, boot?.site.name].filter(Boolean).join(' · ')} shared={boot?.device.mode === 'shared'}
         onOut={() => { setAskOut(false); void signOutPerson(); }} onClose={() => setAskOut(false)}
-        tools={<>
-          {can('stock.view') && <Button kind="secondary" full onClick={() => { setAskOut(false); setSearching(true); }}><Icon d={I.search} className="h-5 w-5" />Search</Button>}
-          {can('stock.view') && <Button kind="secondary" full href="/scan" onClick={() => { setAskOut(false); window.dispatchEvent(new Event(SCAN_AGAIN)); }}><Icon d={I.scan} className="h-5 w-5" />Scan</Button>}
-          <Button kind="secondary" full onClick={() => setTheme(dark ? 'light' : 'dark')}><Icon d={dark ? I.sun : I.moon} className="h-5 w-5" />{dark ? 'Light mode' : 'Dark mode'}</Button>
-        </>}
+        tools={<Button kind="secondary" full onClick={() => setTheme(dark ? 'light' : 'dark')}><Icon d={dark ? I.sun : I.moon} className="h-5 w-5" />{dark ? 'Light mode' : 'Dark mode'}</Button>}
         logOut={canLogOut(person, boot) ? () => { setAskOut(false); void signOutDevice(); } : undefined} />}
       {bootError && <p className="m-4 rounded-xl bg-red-50 p-4 text-red-800" role="alert">{bootError}</p>}
       {bootError === DEVICE_OFF ? (
@@ -241,22 +221,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <SavedAck />
           <PasskeyOffer />
           <CropHost />
-          <RefractFilter />
-          {/* phone: floating liquid-glass bar (owner 05-12-2026) — the places in one pill, More as its own round button */}
-          <nav aria-label="Main" data-dock-hidden={barHidden || undefined} className={`${barHidden ? 'translate-y-[calc(100%+1.5rem)] focus-within:translate-y-0' : ''} transition-transform duration-300 ease-out motion-reduce:transition-none pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+0.625rem)] max-[380px]:gap-1.5 lg:hidden print:hidden`}>
-            {/* soft fade behind the floating bar: the list scrolling under it does not show through the gaps (owner 09-12-2026, Stock list) */}
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[calc(100%+1.25rem)] bg-gradient-to-t from-[var(--app-bg)] from-60% to-transparent" />
-            <div ref={pill} className="lg lg-refract pointer-events-auto relative flex min-w-0 flex-1 items-stretch rounded-full p-1">
+          {/* phone: ONE clear glass capsule with every place, More included (owner 02-01-2027); cards scrolling under it show through */}
+          <nav aria-label="Main" data-dock-hidden={barHidden || undefined} className={`${barHidden ? 'translate-y-[calc(100%+1.5rem)] focus-within:translate-y-0' : ''} transition-transform duration-300 ease-out motion-reduce:transition-none pointer-events-none fixed inset-x-0 bottom-0 z-40 flex pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+0.625rem)] lg:hidden print:hidden`}>
+            <div ref={pill} data-dock className="dock pointer-events-auto relative flex min-w-0 flex-1 items-stretch rounded-full p-1">
               {/* the bubble slides to the open place (liquid motion) */}
-              <span ref={lens} aria-hidden className={`lens pointer-events-none absolute inset-y-1 left-0 origin-left rounded-full transition-opacity duration-200 ${onIdx >= 0 ? 'opacity-100' : 'opacity-0'}`} />
-              {places.map((n) => (
+              <span ref={lens} aria-hidden className={`lens pointer-events-none absolute inset-y-1 left-0 origin-left rounded-full transition-opacity duration-200 ${onIdx >= 0 || more.on ? 'opacity-100' : 'opacity-0'}`} />
+              {[...places, more].map((n) => (
                 <Link key={n.href} href={n.href} aria-label={n.aria} aria-current={n.on ? 'page' : undefined} onClick={() => setTapped({ href: n.href, from: path })}
-                  className={`relative z-10 flex min-h-[3.5rem] min-w-[2.75rem] flex-1 basis-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-full px-0.5 text-[10px] font-medium leading-none tracking-tight transition-[color,transform] duration-200 active:scale-90 max-[380px]:text-[9px] ${n.on ? 'text-slate-900' : 'text-slate-600'}`}>
+                  className={`relative z-10 flex min-h-12 min-w-[2.75rem] flex-1 basis-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-full px-0.5 text-[10px] font-medium leading-none tracking-tight transition-[color,transform] duration-200 active:scale-90 max-[380px]:text-[9px] ${n.on ? 'text-slate-900' : 'text-slate-700'}`}>
                   <Icon d={n.icon} className={`h-[22px] w-[22px] shrink-0 transition-transform duration-300 max-[380px]:h-5 max-[380px]:w-5 ${n.on ? 'scale-110 stroke-[2.4]' : ''}`} /><span className="block max-w-full truncate">{n.label}</span></Link>))}
             </div>
-            {more && <Link href={more.href} aria-current={more.on ? 'page' : undefined}
-              aria-label="More" className={`lg lg-refract pointer-events-auto flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-semibold leading-none transition-transform duration-200 active:scale-90 max-[380px]:h-14 max-[380px]:w-14 ${more.on ? 'lg-on text-slate-900' : 'text-slate-600'}`}>
-              <Icon d={more.icon} className="h-[22px] w-[22px]" />{more.label}</Link>}
           </nav>
           {/* PC: left sidebar */}
           <nav className="lg-bar fixed inset-y-0 left-0 z-40 hidden w-60 flex-col px-3 pt-20 lg:flex print:hidden" aria-label="Main">
@@ -290,7 +264,7 @@ function StartLoading() {
 }
 
 /** "Signed in as …" with a big Sign out (owner 14-12-2026); on a shared phone the next person then picks their name and enters their PIN */
-export function SignOutSheet({ name, where, shared, onOut, onClose, logOut, tools }: { /** the header's search, scan and look */ tools?: ReactNode; name: string; where: string; shared: boolean; onOut: () => void; onClose: () => void; logOut?: () => void }) {
+export function SignOutSheet({ name, where, shared, onOut, onClose, logOut, tools }: { /** light / dark */ tools?: ReactNode; name: string; where: string; shared: boolean; onOut: () => void; onClose: () => void; logOut?: () => void }) {
   const unsent = useUnsent(!!logOut);
   return (
     <Sheet label="Sign out" title={name} sub={`Signed in${where ? ` · ${where}` : ''}`} width="max-w-sm" z="z-[70]" close={onClose} action={null}

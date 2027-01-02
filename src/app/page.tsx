@@ -58,9 +58,15 @@ export default function Today() {
   const { mine: toSign } = useHandovers();   // said on the first tab, so a new lot is seen from any tab
   return (
     <Page title={`${greet(hourIST(now))}${person ? `, ${person.name.split(' ')[0]}` : ''}`}
-      sub={`${new Date(now).toLocaleDateString('en-IN', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' })}${mine !== 'lab' ? ` · ${DESK_LABEL[mine]} desk` : ''}`}
-      action={can('reports.view') && mine !== 'owner' ? <Link href="/dashboard" className="flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-3 text-sm font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5"><Glyph k="dashboard" className="h-4 w-4" />Dashboard</Link> : undefined}>
-      {views.length > 1 && <Tabs value={view} onChange={setView} items={views.map((v) => [v, v === mine ? `My desk` : DESK_LABEL[v]] as [Desk, string])} />}
+      sub={<span className="flex flex-wrap items-center gap-x-2">
+        <span>{new Date(now).toLocaleDateString('en-IN', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' })}{views.length < 2 && mine !== 'lab' ? ` · ${DESK_LABEL[mine]} desk` : ''}</span>
+        {/* the desk switch is a small pill beside the date, so Home has one tab bar only (owner 02-01-2027) */}
+        {views.length > 1 && <span className="relative inline-flex items-center">
+          <select aria-label="Desk" value={view} onChange={(e) => setView(e.target.value as Desk)} className="h-9 appearance-none rounded-full bg-slate-500/10 pl-3 pr-7 font-semibold text-slate-900 ring-1 ring-inset ring-slate-500/20">
+            {views.map((v) => <option key={v} value={v}>{DESK_LABEL[v]} desk</option>)}</select>
+          <span aria-hidden className="pointer-events-none absolute right-2.5 text-xs text-slate-600">▾</span></span>}
+      </span>}
+      action={can('reports.view') && mine !== 'owner' ? <Link href="/dashboard" className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-sm font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5"><Glyph k="dashboard" className="h-4 w-4" /><span className="max-sm:sr-only">Dashboard</span></Link> : undefined}>
       {parts && part && <Tabs value={part} onChange={setPart} items={parts.map(([k, l], n) => [k, n === 0 && k !== 'alerts' && toSign.length ? `${l} (${toSign.length})` : l] as [Part, string])} />}
       {!parts && <>
         {/* the Lab Office's day: receipts, then stock, then the queue (Phase 6, owner 20-12-2026) */}

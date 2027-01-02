@@ -25,7 +25,7 @@ const meta = (k: string) => PLC_PARAMS.find((p) => p.key === k) ?? { key: k, lab
 
 /** the charts of a sheet: title, unit and the lines of each (one with nothing to draw is left out) */
 export const chartsFor = (raw: boolean): { t: string; unit: string; keys: string[] }[] => [
-  { t: 'Temp', unit: '°C', keys: ['temperature_c'] }, { t: 'Power', unit: 'W', keys: ['fp_w'] }, { t: 'Pressure', unit: 'Torr', keys: ['pres_chamber_torr'] }, { t: 'Plenum pressure', unit: 'Torr', keys: ['pres_plenum_torr'] },
+  { t: 'Temp', unit: '°C', keys: ['temperature_c'] }, { t: 'Power', unit: 'W', keys: ['fp_w'] }, { t: 'Pressure', unit: 'Torr', keys: ['pres_chamber_torr'] }, { t: 'Plenum', unit: 'Torr', keys: ['pres_plenum_torr'] },
   { t: 'Reflected power', unit: 'W', keys: ['rp_w'] }, { t: 'Water flow', unit: '', keys: WATER }, { t: 'CDA air', unit: 'bar', keys: ['cda_bar'] },
   { t: 'Gas drift from set point', unit: '%', keys: DRIFT },
   ...(raw ? RAW.map((g) => ({ t: meta(g).label, unit: 'sccm', keys: [g] })) : [])];

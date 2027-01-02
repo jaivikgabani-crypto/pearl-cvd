@@ -2,7 +2,7 @@
 // Universal search (owner 31-12-2026), loaded only when the header button is tapped. It looks at what this phone already has (the floor, the laser
 // and polish boards, the boxes), so results come at the first letter; one tap opens the thing.
 import Link from 'next/link';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import Find from '@/components/Find';
 import { PeCode } from '@/components/PeCode';
 import { Sheet } from '@/components/ui';
@@ -36,8 +36,8 @@ export default function SearchSheet({ close }: { close: () => void }) {
     </Sheet>);
 }
 
-/** what this phone has that matches: the header's search, and under the Stock screen's own box (01-01-2027). `skip`: a group the screen lists itself */
-export function SearchResults({ q, close, skip }: { q: string; close?: () => void; skip?: string | null }) {
+/** what this phone has that matches: the header's search, and the jobs and runs under the Stock screen's search (01-01-2027) */
+export function SearchResults({ q, close, only, onCount }: { q: string; close?: () => void; /** the groups to draw: the Stock screen lists its own forms */ only?: string[]; onCount?: (n: number) => void }) {
   const { can, online } = useSession();
   const { floor, pieces } = useFloor(); const { laser } = useLaser(); const { board } = usePolish();
   const boxes = useReload<Box[]>(online && can('stock.view') ? 'boxes' : null, () => supabase().rpc('box_board')).data ?? [];
@@ -63,12 +63,13 @@ export function SearchResults({ q, close, skip }: { q: string; close?: () => voi
     ...held.map((p) => ({ key: `h${p.cell_id}`, group: 'Hold', href: admin ? '/hold' : '/hold/custody', of: [{ no: p.piece_no, batch_no: p.batch_no }], tag: p.piece_no,
       texts: [p.piece_no, code(p.piece_no), p.batch_no, ranName(p.ran), p.ran && batchText(p.ran.machine, p.ran.run)], pcs: 1, ct: p.weight, h: [p.height], where: 'On hold' })),
   ];
-  const found = findIn(q, all, (e) => e).filter((e) => e.group !== skip); const groups = [...new Set(found.map((e) => e.group))];
+  const found = findIn(q, all, (e) => e).filter((e) => !only || only.includes(e.group)); const groups = [...new Set(found.map((e) => e.group))];
   const ran = useRans(groups.flatMap((g) => found.filter((e) => e.group === g).slice(0, PER).flatMap((e) => e.of?.map((p) => p.no) ?? [])));
   // never a bare PKT / B / S number: the run and cycle first (a piece: its Pearl Exim code), bought stock that never grew is "Loose stock"
   const titleOf = (e: Entry) => { if (!e.of) return e.title; const one = e.group === 'Packets' ? null : peShown(e.of[0].no, e.of[0]);
     return one?.serial ? one.code : (e.group === 'Packets' ? runOfRans(e.of.map(ran)) : ranName(ran(e.of[0]))) ?? (e.group === 'Chocolates' ? 'Chocolate' : 'Loose stock'); };
   const no = q.trim().toUpperCase();
+  useEffect(() => { onCount?.(found.length); }, [found.length, q]);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
         {groups.map((g) => { const list = found.filter((e) => e.group === g); return (
@@ -83,6 +84,6 @@ export function SearchResults({ q, close, skip }: { q: string; close?: () => voi
           </section>); })}
         {/* a piece this phone does not list (held, final, used): its own page knows it */}
         {/^([BS]\d{2,}|(CH|PKT|P)[-_]?\d+.*)$/.test(no) && <Link href={`/piece?q=${encodeURIComponent(no)}`} onClick={close} className="press flex min-h-12 items-center rounded-xl px-3 font-semibold ring-1 ring-inset ring-slate-300">Open {no} ›</Link>}
-        {q.trim() && !found.length && skip === undefined && <p className="px-1 text-sm text-slate-600">Nothing on this phone matches.</p>}
+        {q.trim() && !found.length && !only && <p className="px-1 text-sm text-slate-600">Nothing on this phone matches.</p>}
     </>);
 }

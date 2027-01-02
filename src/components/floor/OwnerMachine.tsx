@@ -395,7 +395,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
         </Section>}
 
       </div>}
-      {chart && <ParamChart p={chart} plc={logOf(chart.plc)} readings={a.vals} startAt={cyc.start_at} byOf={byOf} onClose={() => setChart(null)} />}
+      {chart && <ParamChart p={chart} plc={logOf(chart.plc)} readings={a.vals} startAt={cyc.start_at} endAt={cyc.end_at ?? shutAt} byOf={byOf} onClose={() => setChart(null)} />}
 
       {tab === 'params' && <div role="tabpanel" aria-label="Parameters" className="space-y-5">
         <Section title="Now, and since the start" action={a.last && <span className="text-xs text-slate-600">{when(a.last.taken_at)}</span>}>

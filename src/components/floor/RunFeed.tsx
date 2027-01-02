@@ -10,7 +10,7 @@ import PhotoView from '@/components/PhotoView';
 import { SHIFT_HOURS } from '@/lib/shift';
 import { isResult, photoCaption } from '@/lib/thumbs';
 import { fmtN } from '@/lib/runInsight';
-import { byShiftGroup, type Delta, type DefectChip, type EType, type FeedEntry, type FeedFilter, filtered, FILTERS, indexShot, metricText, shiftOf, shotName } from '@/lib/runFeed';
+import { byShiftGroup, type Delta, type DefectChip, type EType, type FeedEntry, type FeedFilter, filtered, FILTERS, metricText, paramChips, shiftOf } from '@/lib/runFeed';
 import type { Photo } from '@/lib/runData';
 import type { PhotoInfo } from '@/lib/photoInfo';
 
@@ -83,28 +83,27 @@ function DeltaRow({ d, label, unit, crossed }: { d: Delta; label: LabelOf; unit:
 const DefectPill = ({ d }: { d: DefectChip }) => <span className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-semibold ${d.serious ? 'bg-red-500/10 text-red-800 ring-1 ring-inset ring-red-600/30' : 'bg-amber-400/15 text-amber-900'}`}>
   {d.label}{d.n !== null && <span className="tabular-nums">{d.n} pc{d.n === 1 ? '' : 's'}</span>}{!!d.pieces?.length && <span className="text-xs font-medium tabular-nums">pos {d.pieces.join(', ')}</span>}</span>;
 
-/** the card's own photos, oldest first, each with what it shows */
-export function shotsOf(e: Entry): { p: Photo; name: string }[] {
+/** the card's own photos, oldest first. A reading's photos carry no name (owner 02-01-2027: the order taken does not say what they show) */
+export function shotsOf(e: Entry): { p: Photo; name: string | null }[] {
   const list = [...e.photos].sort((a, b) => a.taken_at.localeCompare(b.taken_at));
-  let n = 0;
-  return list.map((p) => ({ p, name: isResult(p.kind) ? photoCaption(p) : p.kind === 'reading' ? shotName(n++) : p.kind === 'defect' ? 'Defect' : p.kind === 'plotting' ? 'Holder loaded' : e.photoLabel ?? entryTitle(e) }));
+  return list.map((p) => ({ p, name: isResult(p.kind) ? photoCaption(p) : p.kind === 'reading' ? null : p.kind === 'defect' ? 'Defect' : p.kind === 'plotting' ? 'Holder loaded' : e.photoLabel ?? entryTitle(e) }));
 }
 
 function Photos({ e, urls, full, code, infoOf }: { e: Entry } & Pics) {
-  const shots = shotsOf(e); const altOf = (s: { p: Photo; name: string }) => `${code} ${entryTitle(e)} ${s.name} ${clock(s.p.taken_at)}`;
+  const shots = shotsOf(e); const altOf = (s: { p: Photo; name: string | null }) => `${code} ${entryTitle(e)} ${s.name ?? `photo ${shots.findIndex((x) => x.p === s.p) + 1}`} ${clock(s.p.taken_at)}`;
   const have = shots.filter((s) => urls[s.p.storage_path]);
   // this card's photos only: the viewer and Share never reach into another moment
   const gallery = have.map((s) => ({ src: urls[s.p.storage_path], full: full[s.p.storage_path], path: s.p.storage_path, alt: altOf(s), info: infoOf(e, s.p) }));
   return <div className={`grid gap-1.5 ${shots.length === 4 ? 'grid-cols-4' : 'grid-cols-3 sm:grid-cols-4'}`} data-photo-group>{shots.map((s) => (
     <figure key={s.p.id} className="min-w-0"><PhotoView src={urls[s.p.storage_path]} full={full[s.p.storage_path]} path={s.p.storage_path} lazy alt={altOf(s)} info={infoOf(e, s.p)} gallery={gallery} startIndex={have.indexOf(s)} className="block aspect-square w-full" />
-      {!indexShot(s.name) && <figcaption className="truncate text-center text-[11px] text-slate-600">{s.name}</figcaption>}</figure>))}</div>;
+      {s.name && <figcaption className="truncate text-center text-[11px] text-slate-600">{s.name}</figcaption>}</figure>))}</div>;
 }
 
 /** everything typed in the reading, the ones that moved since the reading before marked. A locked Owner's readings come without gases already */
 function Params({ e, label, unit }: { e: Entry; label: LabelOf; unit: LabelOf }) {
   const moved = new Set([...e.changes, ...(e.crossed ?? [])].map((c) => c.k)); for (const m of e.metrics ?? []) if (m.d !== null) moved.add(m.k);
-  return <ul aria-label="All values" className="flex flex-wrap gap-1">{e.params!.map((p) => <li key={p.k} data-changed={moved.has(p.k) ? '' : undefined}
-    className={`rounded px-1.5 py-0.5 text-xs tabular-nums ${moved.has(p.k) ? 'bg-amber-400/15 font-semibold text-amber-900' : 'bg-slate-500/10 text-slate-700'}`}>{label(p.k)} {fmtN(p.v)}{unit(p.k) ? ` ${unit(p.k)}` : ''}</li>)}</ul>;
+  return <ul aria-label="All values" className="flex flex-wrap gap-1">{paramChips(e.params!, label, unit).map((c) => { const on = c.keys.some((k) => moved.has(k)); return <li key={c.keys[0]} data-changed={on ? '' : undefined}
+    className={`rounded px-1.5 py-0.5 text-xs tabular-nums ${on ? 'bg-amber-400/15 font-semibold text-amber-900' : 'bg-slate-500/10 text-slate-700'}`}>{c.text}</li>; })}</ul>;
 }
 
 /** a reading's word about itself */
