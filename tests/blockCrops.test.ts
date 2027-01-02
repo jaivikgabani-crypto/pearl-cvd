@@ -8,7 +8,7 @@ import { sizeOf } from '../src/lib/imageSize';
 import { _setUploaderForTests, uploadCrops } from '../src/lib/photos';
 import { photoCaption } from '../src/lib/thumbs';
 import { PHOTO_PATH } from '../src/lib/s3';
-import type { Pt } from '../src/lib/plateDetect';
+import { MAX_INPUT, type Pt, shrink } from '../src/lib/plateDetect';
 import { plate } from './fixtures/plate';
 
 const mid = (q: Pt[]): Pt => [q.reduce((s, p) => s + p[0], 0) / 4, q.reduce((s, p) => s + p[1], 0) / 4];
@@ -83,5 +83,16 @@ describe('sending', () => {
     _setUploaderForTests(async (p) => { if (bad && p.id === 'c12') return false; sent.push(p.id); return true; });
     const said: number[] = []; expect(await uploadCrops(crops, (n) => said.push(n))).toBe(false); expect(said).toEqual([10, 13]);
     bad = false; sent.length = 0; expect(await uploadCrops(crops)).toBe(true); expect(sent.sort()).toEqual(Array.from({ length: 10 }, (_, i) => `c${i + 10}`).sort());
+  });
+});
+
+describe('a photo too large for the finder (PR 5B)', () => {
+  it('is made smaller before the work, evenly, and a small one is left as it is', () => {
+    const img = { width: 4032, height: 3024, data: new Uint8ClampedArray(4032 * 3024 * 4).fill(200) } as unknown as Parameters<typeof shrink>[0];
+    const s = shrink(img, MAX_INPUT);
+    expect(Math.max(s.img.width, s.img.height)).toBe(MAX_INPUT); expect(s.k).toBeCloseTo(MAX_INPUT / 4032, 6);
+    expect(s.img.data).toHaveLength(s.img.width * s.img.height * 4); expect([...s.img.data.slice(0, 3)]).toEqual([200, 200, 200]);
+    const small = { ...img, width: 800, height: 600, data: new Uint8ClampedArray(800 * 600 * 4) };
+    expect(shrink(small, MAX_INPUT)).toEqual({ img: small, k: 1 });
   });
 });

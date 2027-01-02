@@ -7,7 +7,7 @@ import KodllinRecord from '@/components/KodllinRecord';
 import PhotoView from '@/components/PhotoView';
 import { usePlotUrls } from '@/lib/plots';
 import { useState } from 'react';
-import { hhmm, act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, nextCycleNo, stoppedSince, batchHint } from '@/lib/floor';
+import { hhmm, act, actOnce, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, nextCycleNo, stoppedSince, batchHint } from '@/lib/floor';
 import { plcOf, useTelemetry } from '@/lib/telemetry';
 import PlcMark from './PlcMark';
 import { cleaningProgress, isPlainAdmin } from '@/lib/sop';
@@ -138,7 +138,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
                   <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder={code === 'other' ? 'What is the problem? (needed)' : 'Details (optional)'} aria-label="Maintenance details" value={downReason} onChange={(e) => setDownReason(e.target.value)} />
                   <div className="flex gap-2"><Button kind="ghost" onClick={() => { setAskDown(false); setCode(''); setDownReason(''); }}>Cancel</Button>
                     <Button kind="danger" disabled={!code || (code === 'other' && !downReason.trim())} onClick={() => gate(`Put ${m.code} in maintenance`, async () => {
-                      await act('maintenance.start', { maintenance_id: uuid(), machine_id: m.id, reason_code: code, reason: downReason.trim() || null, down_text: downText(code, downReason) }, person.id);
+                      await actOnce('maintenance.start', { machine_id: m.id, reason_code: code, reason: downReason.trim() || null, down_text: downText(code, downReason) }, person.id, { idField: 'maintenance_id' });
                       setAskDown(false); setCode(''); setDownReason(''); })}>Put in maintenance</Button></div></li>
               : <Row onClick={() => setAskDown(true)} lead={<ActIcon k="down" />} title="Put in maintenance" sub="Vacuum issue, power, magnetron, service…" chevron={false} />)}
             {m.state === 'down' && !m.maintenance && can('machine.maintenance') && <>

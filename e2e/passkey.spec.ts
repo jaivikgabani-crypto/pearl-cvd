@@ -89,3 +89,34 @@ test('a shared floor phone never shows or asks anything biometric', async ({ pag
   await send(page); await expect(page.getByLabel('PIN')).toBeVisible();
   expect(s.seen).toEqual([]);
 });
+
+/** the phone's prompt that is never answered (an iPhone prompt left behind), counted; `answer()` brings the real one back */
+async function hang(page: Page) {
+  await page.evaluate(() => { const w = window as unknown as { asked: number; answer: () => void }; const real = navigator.credentials.get.bind(navigator.credentials); w.asked = 0;
+    w.answer = () => { navigator.credentials.get = real; }; navigator.credentials.get = () => { w.asked++; return new Promise<null>(() => {}); }; });
+  return { asked: () => page.evaluate(() => (window as unknown as { asked: number }).asked), answer: () => page.evaluate(() => (window as unknown as { answer: () => void }).answer()) };
+}
+
+test('Settings: one biometric action at a time, a second tap does nothing', async ({ page, baseURL }) => {
+  const s = await server(page, baseURL!, 'personal'); await reader(page); await turnOn(page);
+  const prompt = await hang(page);
+  await page.getByRole('button', { name: /Test Face ID/ }).dblclick(); await expect(page.getByText('Waiting…')).toBeVisible();
+  await page.getByRole('button', { name: /Remove Face ID/ }).click(); await page.waitForTimeout(500);
+  expect(await prompt.asked(), 'one prompt only').toBe(1);
+  await expect(page.getByRole('button', { name: /Remove Face ID/ })).toBeVisible(); expect(s.seen).not.toContain('remove');
+});
+
+test('a prompt that is never answered does not wedge the lock screen', async ({ page, baseURL }) => {
+  const s = await server(page, baseURL!, 'personal'); await reader(page); await turnOn(page); await signOut(page);
+  const prompt = await hang(page); const unlock = page.getByRole('button', { name: 'Unlock with Face ID' });
+  await unlock.click(); await expect(page.getByRole('button', { name: 'Unlocking…' })).toBeDisabled();
+  // back in the app and still no answer: the screen is free again
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('Face ID was closed. Try again.')).toBeVisible(); await expect(unlock).toBeEnabled();
+  // left with "Use PIN" while it hangs, then back
+  await unlock.click(); await page.getByRole('button', { name: 'Use PIN' }).click(); await expect(page.getByLabel('PIN')).toBeVisible();
+  await page.getByRole('button', { name: 'Use Face ID' }).click(); await expect(unlock).toBeEnabled();
+  expect(await prompt.asked()).toBe(2); await prompt.answer();
+  await unlock.click(); await expect(page.locator('header')).toBeVisible();
+  expect(s.seen.filter((x) => x === 'auth-start').length, 'a new challenge after each dropped try').toBeGreaterThanOrEqual(3);
+});

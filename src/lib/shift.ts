@@ -1,5 +1,5 @@
 // Shift roster (0148, owner 21-12-2026): Day 08:00–20:00 and Night 20:00–08:00, factory time (Asia/Kolkata, UTC+5:30, no DST).
-// people.shift = 'day' | 'night' | 'both' | 'off' (on leave); set by an Admin on Admin → People (person_set_shift, logged).
+// people.shift = 'day' | 'night' | 'both' | 'off' (on leave); set by an Admin on Admin → People (person_set_shift, logged; an Owner's own only by an Owner, 0213).
 export type Shift = 'day' | 'night' | 'both' | 'off';
 export const SHIFTS: Shift[] = ['day', 'night', 'both', 'off'];
 export const SHIFT_LABEL: Record<Shift, string> = { day: 'Day', night: 'Night', both: 'Both', off: 'Off / leave' };
