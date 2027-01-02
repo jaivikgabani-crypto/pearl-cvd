@@ -1214,6 +1214,18 @@ for (const theme of ['light', 'dark'] as const) test.describe(`send a whole box 
     const empty = p.getByRole('dialog', { name: 'Send BOX-1 to Polish' }); await expect(empty).toContainText('There is nothing in BOX-1 to send.'); await expect(empty.getByRole('button', { name: /· PIN$/ })).toBeDisabled();
     expect(lastSaved('vault.send')).toBeUndefined();
   });
+  test('two lots between cycles: a weight each, what stays is said, one save', async ({ page: p, baseURL }) => {
+    const lots = [{ key: 'l1', batch_id: 'l1', batch_no: 'P1098', pcs: 1, ct: 3.1, about: false }, { key: 'l2', batch_id: 'l2', batch_no: 'P1043', pcs: 1, ct: 3.3, about: true }];
+    await mockServer(p, baseURL!); await rpc(p, 'box_send_preview', plan({ lots, about: true, skipped: [{ no: 'B22409', why: 'out at the laser or polish already' }] })); await rpc(p, 'box_send_history', []);
+    await openAs(p, 'admin', theme, '/boxes?box=BOX-1&send=laser'); const s = p.getByRole('dialog', { name: 'Send BOX-1 to Laser' });
+    await expect(s.getByRole('status', { name: 'Not sent' })).toContainText('1 piece stays'); await s.getByLabel('Given to').selectOption({ index: 1 });
+    await s.getByRole('group', { name: 'Processes' }).getByRole('button', { name: 'Side DLC' }).click();
+    const boxes = s.getByRole('group', { name: 'Weight of each lot' }).getByRole('textbox'); await expect(boxes).toHaveCount(2); await expect(boxes.nth(1)).toHaveValue('');
+    const go = s.getByRole('button', { name: 'Send 2 pcs to Laser · PIN' }); await go.click(); await expect(s.getByRole('alert')).toContainText('Enter the weight of'); expect(lastSaved('vault.send')).toBeUndefined();
+    await boxes.nth(1).fill('3.25'); await readable(p); if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/box-send-lots-${theme}.png` });
+    await go.click(); await typePin(p);
+    await expect.poll(() => lastSaved('vault.send')).toMatchObject({ lot_ct: { l1: 3.1, l2: 3.25 }, total_ct: 6.35, count: 2, skipped_count: 1 });
+  });
   test('a held piece stops the box; a growing run must be ticked', async ({ page: p, baseURL }) => {
     await mockServer(p, baseURL!); await rpc(p, 'box_send_preview', plan({ blockers: [{ no: 'B22401', why: 'held' }] }));
     await openAs(p, 'admin', theme, '/boxes?box=BOX-1&send=polish'); const s = p.getByRole('dialog', { name: 'Send BOX-1 to Polish' });
