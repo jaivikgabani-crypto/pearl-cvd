@@ -19,6 +19,18 @@ log has stood still for 3 minutes: one point a minute, without plenum pressure, 
 Another folder: add `"recipe_dir"` to `config.json`. To update a PC, run `install_pe01.ps1` again.
 A run file (or `Online`) of 50 MB or more is read every 5 minutes. No internet: kept in `spool.jsonl` and sent later.
 
+## PLC and MW generator (passive capture)
+LabVIEW already reads the PLC (`192.168.0.1:502`, unit 0) and the MW generator (`192.168.0.3:502`, unit 1). Once a minute the
+collector listens to that traffic for 2 s with Windows' `pktmon` (Windows 10 / Server 2019 1809 or newer, elevated task) and
+reads it in plain Python: set points, actuals, chamber / plenum set, gas inlet pressures (PSIA), MW power and temperatures,
+status bits. **It never connects to port 502** (the PLC takes one client, LabVIEW) and writes nothing under `C:\MPCVD\`.
+Addresses and the rated MW watts come from `C:\MPCVD\Config\MASTER`; `"rated_kw"` in `config.json` wins. No rating: MW power
+is taken from the run log. Generator switched off between runs (no answers, chamber under 5 Torr): power 0. The recipe is
+named only when a `.rcp` step asks exactly the PLC's set points; else no name (the set points are still sent).
+No `pktmon`, not elevated or no PLC answer: the text logs, as before. Off: `"passive_capture": false`.
+`pktmon stop` and `pktmon filter remove` are run each minute, so do not use `pktmon` for anything else on a reactor PC.
+**To turn it on, run `install_pe01.ps1` again as administrator**, then `--check` from an administrator window.
+
 ## Once for the whole app (owner)
 1. Apply migration `0187_telemetry.sql` (GitHub → Actions → "Apply migrations to Neon").
 2. Supabase → Authentication → Users → **Add user**: e.g. `telemetry@pearllgd.com`, a long random password, "Auto confirm".

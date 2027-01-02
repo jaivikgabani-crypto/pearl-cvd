@@ -60,7 +60,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     return run.find((x) => x.code.localeCompare(m.code, undefined, { numeric: true }) > 0) ?? run[0]; }, [floor.machines, m.id, m.code]);
   // live telemetry (0187, owner 28-12-2026): with a reading under 10 min old the parameter boxes fold into one read-only card and
   // the machine's values are saved as they are; "Enter manually" opens the boxes, and so does old or no data. A back-dated
-  // reading is always typed. Set points are not in the machine's log: they carry on from the last reading.
+  // reading is always typed. Chamber / plenum set come from the PLC when the collector hears it; else, like the gas set points, they carry on from the last reading.
   const tel = useTelemetry(person?.personId); const live = tel.list.find((x) => x.machine_id === m.id); const [manual, setManual] = useState(false);
   // live data never changes a box someone is in, or has typed in (owner 29-12-2026): while a box has the cursor the form keeps its shape and values;
   // `own` = typed before the data came (every box stays), `mine` = the boxes typed beside the live card
