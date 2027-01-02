@@ -107,7 +107,7 @@ const avgH = (xs: PItem[]) => { const h = xs.map((i) => Number(i.height) || 0).f
 /** after an issue: the packet splits to make (partial issue) and the labels to offer: -A (issued) + -B (stays), or the whole packet */
 /** The QR is the packet's short number alone (owner 31-12-2026): PKT-59-A names the part that left, PKT-59 what stayed. Labels printed before with
  *  PEARLJOB|laser|<job>|<code> still scan (scanResolve). */
-export function issueLabels(src: Record<string, { box: PBox; ids: string[] }>, codes: Record<string, PacketInfo>) {
+export function issueLabels(src: Record<string, { box: PBox; ids: string[] }>, codes: Record<string, PacketInfo>, /** polish (0216): what stays keeps the packet's number, no split */ keep = false) {
   const splits: { box_id: string; expect_seq: number }[] = []; const labels: (PktLabel & { group: string; part: 'issued' | 'kept' | 'whole' })[] = [];
   for (const { box, ids } of Object.values(src)) {
     if (!ids.length) continue;
@@ -115,7 +115,7 @@ export function issueLabels(src: Record<string, { box: PBox; ids: string[] }>, c
     const one = out.find((i) => i.machine || i.run) ?? null; const base = { no: box.box_no, machine: info?.machine ?? one?.machine ?? null, run: info?.run ?? one?.run ?? null };
     if (!left.length) { labels.push({ ...base, group: box.id, part: 'whole', code: packetTitle(info, box.box_no), qr: box.box_no, pcs: out.length, nos: out.map((i) => i.no), ...labelCt(out), avgH: avgH(out), tag: 'Issued · whole packet' }); continue; }
     // a part of a packet keeps its letter; what comes back in parts gets the next letters by itself (0179)
-    if (info?.letter) { const code = packetTitle(info, box.box_no);
+    if (info?.letter || keep) { const code = packetTitle(info, box.box_no);
       labels.push({ ...base, no: `from ${box.box_no}`, group: box.id, part: 'issued', code, qr: box.box_no, pcs: out.length, nos: out.map((i) => i.no), ...labelCt(out), avgH: avgH(out), tag: `Issued · ${out.length} of ${box.items.length} pcs` });
       labels.push({ ...base, group: box.id, part: 'kept', code, qr: box.box_no, pcs: left.length, nos: left.map((i) => i.no), ...labelCt(left), avgH: avgH(left), tag: 'Stays in packet' }); continue; }
     splits.push({ box_id: box.id, expect_seq: seq });

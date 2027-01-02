@@ -32,7 +32,8 @@ import { fromShortCode, shortCode } from '@/lib/shortcode';
 import { numMatch } from '@/lib/numMatch';
 import { batchName, nameMatch, batchText } from '@/lib/batchName';
 import PacketPicker from '@/components/PacketPicker';
-import { dropPacketCodes, issueLabels, type PBox, packetFree, type PItem, packetText, packetTitle, splitWarning, weighedLabels, useBoxOf, useLotOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
+import HeldLeftOut from '@/components/HeldLeftOut';
+import { issueLabels, type PBox, packetFree, type PItem, packetText, packetTitle, weighedLabels, useBoxOf, useLotOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { key: string; batch_id: string | null; batch_no: string | null; /** machine + run (owner 10-12-2026) */ name?: string | null; cell_no: number | null; type: 'seed' | 'block'; piece_id: string | null;
   /** the numbers it was picked with (0153) */ ver?: number; no: string; code: string | null; before: number | null; side: Side | null /* null = the job's side */ }
@@ -171,18 +172,16 @@ export default function PolishIssue({ waiting: due, polished = [], pieces: inSto
       ids.push(base.job_id); sent.push({ nos: list.map((p) => p.no), ct: base.total_ct }); if (!g) stockJob = base.job_id;   // the pieces of a packet are in this one
     }
     const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));
-    const { splits, labels } = issueLabels(live, pcodes);
-    const failed: string[] = [];   // the issue is saved; a packet whose split was refused keeps its letter: said, and no -A / -B label for it
-    for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { failed.push(sp.box_id); } }
-    dropPacketCodes(splits.map((x) => x.box_id));
+    const { labels } = issueLabels(live, pcodes, true);   // one packet number through every wave (0216): no -A / -B
     setSigning(false);
-    setIssued({ labels: sent.reduce((ls, s) => weighedLabels(ls, s.nos, s.ct), labels.filter((l) => !failed.includes(l.group))), warn: splitWarning(failed.map((id) => live[id]?.box.box_no)), ids, route: route(boxPlaces(picked.map(boxAt))), what: `${picked.length} pcs to ${staffName(boot, to) ?? toName ?? ''}${ids.length > 1 ? ` · ${ids.length} jobs` : ''}` });
+    setIssued({ labels: sent.reduce((ls, s) => weighedLabels(ls, s.nos, s.ct), labels), warn: null, ids, route: route(boxPlaces(picked.map(boxAt))), what: `${picked.length} pcs to ${staffName(boot, to) ?? toName ?? ''}${ids.length > 1 ? ` · ${ids.length} jobs` : ''}` });
   };
 
   if (issued) return <Issued type="polish" ids={issued.ids} what={issued.what} route={issued.route} done={done} labels={issued.labels} warn={issued.warn} />;
   return (
     <div className="space-y-4">
       <DraftBar draft={DK} />
+      <HeldLeftOut batches={[...new Set(picked.map((p) => p.batch_id).filter((x): x is string => !!x))]} pieces={[...(src?.items ?? []), ...Object.values(fromPkt).flatMap((v) => v.box.items)].map((i) => i.id)} released={() => location.reload()} />
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-semibold">Side for the whole job</h2>
         <div className="grid grid-cols-3 gap-2" role="group" aria-label="Side for the whole job">{SIDES.map((s) => (

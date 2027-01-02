@@ -30,12 +30,13 @@ import { act, type Batch, useFloor } from '@/lib/floor';
 import { packRows, rowsOf, rowsPayload, rowsProblem } from '@/lib/layout';
 import type { PhotoRef } from '@/lib/photos';
 import { type HoldTag, holdParts } from '@/lib/hold';
+import { holdAge } from '@/lib/pieceFacts';
 import HoldPick from '@/components/HoldPick';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
 type Held = { cell_id: string; batch_id: string; batch_no: string | null; cell_no: number; piece_type: 'seed' | 'block'; piece_id: string; piece_no: string; code: string | null;
-  reason: string | null; /** OK / REJECT, null = not decided yet (0164) */ decision?: HoldTag | null; held_at_cycle: number; held_at: string | null; height: number | null; weight: number | null; length: number | null; width: number | null; batch_waiting: boolean };
+  reason: string | null; /** 0216 */ machine?: string | null; held_by?: string | null; dept?: string | null; /** OK / REJECT, null = not decided yet (0164) */ decision?: HoldTag | null; held_at_cycle: number; held_at: string | null; height: number | null; weight: number | null; length: number | null; width: number | null; batch_waiting: boolean };
 const FILTERS = [['all', 'All'], ['verify', 'To verify'], ['packet', 'Needs packet'], ['box', 'In box'], ['reject', 'Reject']] as const;
 const f2 = (v: number | null) => (v == null ? '—' : Number(v).toFixed(2));
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '');
@@ -64,7 +65,7 @@ export default function HoldPage() {
     setErr(null); const b = floor?.batches?.find((x) => x.id === h.batch_id) ?? floor?.machines.find((m) => m.batch?.id === h.batch_id)?.batch ?? null;
     if (b) { const { data, error } = await supabase().from('batch_cells').select('row, col, x_mm').eq('id', h.cell_id).maybeSingle();
       if (error || !data) return setErr('The place of this piece could not be read. Check the connection and tap again.');
-      if ((b.layout?.rows?.length && data.x_mm == null) || (b.cells ?? []).some((c) => c.row === data.row && c.col === data.col)) { setRows(null); setPhotos([]); setDia(''); setPack({ h, b }); return; } }
+      if ((b.layout?.rows?.length && data.x_mm == null) || (b.cells ?? []).some((c) => c.row === data.row && c.col === data.col)) { setRows(null); setPhotos([]); setDia(''); setPack({ h, b }); setOpenId(h.cell_id); return; } }
     send(h, 'batch');
   };
   const may = !!person && can('hold.manage');
@@ -102,14 +103,20 @@ export default function HoldPage() {
     const at = boxes ? vaultBoxOf(boxes, h.piece_id) : null; const target = boxes && h.decision ? boxFor(boxes, h.decision) : null; const pkt = packetOf(h); const open = openId === h.cell_id; const why = holdParts(h.reason).why;
     return (
       <li key={h.cell_id} data-held={h.cell_no}>
-        <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : h.cell_id)} className="press flex min-h-14 w-full flex-col justify-center px-3 py-1.5 text-left">
+        <div className="flex items-center">
+        <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : h.cell_id)} className="press flex min-h-14 min-w-0 flex-1 flex-col justify-center px-3 py-1.5 text-left">
           <span className="flex w-full items-center justify-between gap-2"><span className="min-w-0 truncate font-semibold text-slate-900"><PeCode no={h.piece_no} /></span>
             <span className="flex shrink-0 gap-1" data-box-pill>{boxes && <Pill tone={boxTone(at)}>{boxSays(at)}</Pill>}<Pill tone={h.decision === 'REJECT' ? 'red' : h.decision === 'OK' ? 'green' : 'amber'}>{h.decision ?? 'Not decided'}</Pill></span></span>
-          <span className="block w-full truncate text-xs text-slate-600"><span className="tabular-nums">{f2(h.height)} mm{h.weight != null ? ` · ${f2(h.weight)} ct` : ''}</span> · cell {h.cell_no} · held {h.held_at_cycle > 1 ? `before cycle ${h.held_at_cycle}` : ''} {when(h.held_at)}{why ? ` · ${why}` : ''}</span>
+          <span className="block w-full truncate text-xs text-slate-600">{[h.machine, holdAge(h.held_at)].filter(Boolean).map((x) => `${x} · `).join('')}<span className="tabular-nums">{f2(h.height)} mm{h.weight != null ? ` · ${f2(h.weight)} ct` : ''}</span> · cell {h.cell_no} · held {h.held_at_cycle > 1 ? `before cycle ${h.held_at_cycle}` : ''} {when(h.held_at)}{why ? ` · ${why}` : ''}</span>
         </button>
+        {/* one tap (0216): an OK piece goes back into its waiting batch, else to free stock; REJECT and undecided pieces are decided first */}
+        {!open && may && h.decision === 'OK' && !pending.has(h.cell_id) && <Button kind="secondary" onClick={() => (h.batch_waiting ? void toBatch(h) : send(h, 'stock'))} ariaLabel={`Release ${peShown(h.piece_no).code}`} className="mr-2 shrink-0 px-3! text-sm">Release</Button>}
+        </div>
+        {!open && pack?.h.cell_id === h.cell_id && <p className="px-3 pb-2 text-sm text-amber-800">Its place is taken: open the row to set the rows again.</p>}
         {open && <div className="space-y-2 border-t border-slate-200 bg-slate-500/5 px-3 py-2">
           <p className="text-sm">From <Link href={`/batch?id=${h.batch_id}`} className="underline"><PeCode no={h.batch_no ?? 'batch'} hint={{ kind: 'batch' }} /></Link>{h.length && h.width ? ` · ${f2(h.length)} × ${f2(h.width)}` : ''}</p>
           {why && <p className="break-words text-sm text-slate-600">Why: {why}</p>}
+          {(h.held_by || h.held_at) && <p className="text-sm text-slate-600" data-held-by>Held{h.held_by ? ` by ${h.held_by}${h.dept ? ` (${h.dept})` : ''}` : ''}{h.held_at ? ` · ${new Date(h.held_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</p>}
           <p className="flex flex-wrap gap-x-4 text-sm font-medium"><Link href={`/piece?q=${encodeURIComponent(h.piece_no)}`} className="flex min-h-11 items-center underline">Piece history</Link>
             {pkt && <Link href={`/packet?id=${pkt.id}&print=label`} className="flex min-h-11 items-center underline">Print packet label · <PeCode no={pkt.box_no} /></Link>}</p>
           {may && <>

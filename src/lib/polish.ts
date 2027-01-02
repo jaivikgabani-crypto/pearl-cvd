@@ -35,7 +35,7 @@ export interface PolishJob { id: string; job_no: string | null; batch_id: string
   /** ct that went to polish, when it is known; ct polish sent back (0159) */ weight_in?: number | null; weight_out?: number | null;
   /** a part of this job no. (some pieces came back earlier), and why it went again (0173) */ part_of?: string | null; rework?: { no?: string | null; why: string } | null;
   /** machine + run of the batch, or of each stock piece (0123) */ names?: { machine: string | null; run: string | null }[];
-  /** what the laser sent, wave by wave; the card of this batch that had gone back before it, and the one that came after; the card a lot not yet accepted will join (0203) */ waves?: Wave[]; follows?: string; followed_by?: string; joins?: string; /** received of the lot, on an open accepted card (0203) */ source?: LotSource }
+  /** what the laser sent, wave by wave; the card of this batch that had gone back before it, and the one that came after; the card a lot not yet accepted will join (0203) */ waves?: Wave[]; follows?: string; followed_by?: string; joins?: string; /** received of the lot, on an open accepted card (0203) */ source?: LotSource; /** which wave of its packet this job is, and what is still in it (0216) */ packet_waves?: { id: string; no: string; wave: number; left: number }[] }
 export interface AcidJob { id: string; job_no: string | null; batch_id: string | null; received_at: string; notes: string | null; pieces: number }
 export interface PolishBoard { server_time: string; open: PolishJob[]; recent: PolishJob[];
   /** 0131: ghanti roster, polished jobs waiting for acid boiling, ghanti / acid per job */
