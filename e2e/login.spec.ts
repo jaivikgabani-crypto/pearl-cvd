@@ -13,7 +13,7 @@ test('login: person picker + 4-digit PIN (wrong PIN refused, right PIN lets in) 
   await expect(page.getByRole('alert').filter({ hasText: /Wrong PIN/ })).toContainText(/Wrong PIN \(\d tries left\)/);   // Next.js adds its own route-announcer alert
   await typePin(page);
   await expect(page.getByRole('textbox', { name: 'PIN', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Sign out/ }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /· Account$/ })).toBeVisible();   // the header's initials: the profile sheet with Sign out
   await expect(page.getByLabel('Sync status')).toBeAttached();   // empty while all is well
   await expectAccessible(page);
 });
