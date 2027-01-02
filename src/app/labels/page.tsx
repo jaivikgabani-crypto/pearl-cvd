@@ -24,7 +24,7 @@ export default function Labels() {
   const [unfit, setUnfit] = useState<number[]>([]);
   const fitted = (i: number) => (ok: boolean) => setUnfit((u) => (ok === !u.includes(i) ? u : ok ? u.filter((x) => x !== i) : [...u, i]));
   useEffect(() => {
-    if (!queued) return; let live = true; setCheck('wait');
+    if (!queued) return; let live = true;
     const keys = [...new Set(queued.flatMap((i) => [i.no, i.barcode ?? ''].filter(Boolean)))];
     labelInfo(keys).then(({ info, held }) => {
       if (!live) return;
@@ -106,7 +106,7 @@ export default function Labels() {
       {missing.length > 0 && <p role="alert" className="no-print mb-3 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">Not found, so not printed: {missing.join(', ')}</p>}
       {check === 'failed' && <div role="alert" className="no-print mb-3 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">
         <p>OK / REJECT could not be checked, so nothing is printed. Check the internet.</p>
-        <button type="button" onClick={() => setAgain((n) => n + 1)} className="mt-2 min-h-11 rounded-xl border border-red-300 px-4 font-semibold">Try again</button></div>}
+        <button type="button" onClick={() => { setCheck('wait'); setAgain((n) => n + 1); }} className="mt-2 min-h-11 rounded-xl border border-red-300 px-4 font-semibold">Try again</button></div>}
       {check === 'wait' && items.length > 0 && <p className="no-print mb-3 text-sm text-slate-600" role="status">Checking OK / REJECT…</p>}
       {unfit.length > 0 && <p role="alert" className="no-print mb-3 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">Too much to fit on the label, not printed: {unfit.map((i) => items[i] && name(items[i].no).code).join(', ')}</p>}
       {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}
