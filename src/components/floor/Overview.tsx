@@ -29,7 +29,7 @@ import { useRecipesHidden } from '@/lib/recipeLock';
 import { mayRunFeed } from '@/lib/runFeed';
 import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 
-export type View = 'overview' | 'checklist' | 'load' | 'start' | 'reading' | 'preprocess' | 'end' | 'photos' | 'running' | 'defect' | 'feed';
+export type View = 'overview' | 'checklist' | 'load' | 'start' | 'reading' | 'preprocess' | 'end' | 'running' | 'defect' | 'feed';
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
@@ -61,7 +61,6 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   }
   // owner 14-12-2026: a defect is reported on its own page when one is found
   if (m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
-  if (can('floor.photos')) actions.push({ label: 'Machine photos', view: 'photos', ic: 'photos' });
   // owner 14-12-2026: readings, changes, photos, who and run details for every floor role, owner and admin
   if (can('machines.view')) actions.push({ label: m.state === 'operational' ? 'This run · past readings' : 'Running data', sub: 'Readings, observations, plans, defects, photos', view: 'running', ic: 'run' });
   // owner 15-12-2026: the owner does not do floor work (cleaning, loading, start, readings, defects, shut down, photos): view only

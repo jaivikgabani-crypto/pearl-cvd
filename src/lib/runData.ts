@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows straight from the database */
 // The data of the machine page's run story (OwnerMachine.tsx draws it).
 import { useEffect, useReducer, useState } from 'react';
+import { useDataVersion } from './changed';
 import type { Machine } from './floor';
 import { photoLinks } from './photos';
 import { num, type Reading, reportAsReading } from './runInsight';
@@ -25,12 +26,11 @@ const PH = 'id, entity_id, entity_type, storage_path, kind, taken_at, created_by
 type Sb = ReturnType<typeof supabase>;
 /** every per-run read that needs only the cycle id, its batch and its start: one round of parallel reads, then one more for the rows that hang off them */
 async function fetchCore(sb: Sb, machineId: string, c: { id: string; batch_id: string | null; start_at: string | null }) {
-  const [{ data: r }, { data: dr }, { data: b }, { data: cp }, { data: mp }, { data: ch }, { data: bc }, { data: lk }, { data: ht }, { data: fd }, { data: cl }] = await Promise.all([
+  const [{ data: r }, { data: dr }, { data: b }, { data: cp }, { data: ch }, { data: bc }, { data: lk }, { data: ht }, { data: fd }, { data: cl }] = await Promise.all([
     sb.rpc('readings_seen', { p_cycles: [c.id] }).order('taken_at'),   // 0194: the gases leave the database for the Owner only
     sb.from('defect_reports').select('id, at, defects, cells, defect_cells, events, note, plan, plan_hours, plans, person_id').eq('cycle_id', c.id).is('deleted_at', null).order('at'),
     c.batch_id ? sb.from('batches').select('batch_no, ident_run, total_pieces, total_weight, no_of_moly, moly_stacking_text, seed_size, seed_make, holder_size, deposition_area_pct, recipe_id, loaded_at').eq('id', c.batch_id).maybeSingle() : Promise.resolve({ data: null as any }),
     sb.from('photos').select(PH).eq('entity_type', 'cycle').eq('entity_id', c.id).is('deleted_at', null),
-    sb.from('photos').select(PH).eq('entity_type', 'machine').eq('entity_id', machineId).is('deleted_at', null).order('taken_at', { ascending: false }).limit(8),
     sb.from('cycle_cell_heights').select('start_height').eq('cycle_id', c.id),
     c.batch_id ? sb.from('batch_cells').select('start_height, released_at').eq('batch_id', c.batch_id).is('deleted_at', null) : Promise.resolve({ data: [] as any[] }),
     sb.rpc('leak_history', { p_machine: machineId, p_limit: 80 }), sb.rpc('heat_status', { p_cycle: c.id }),
@@ -46,7 +46,7 @@ async function fetchCore(sb: Sb, machineId: string, c: { id: string; batch_id: s
     feed?.stages.length ? sb.from('photos').select(PH).eq('entity_type', 'cycle_stage').in('entity_id', feed.stages.map((x: any) => x.id)).is('deleted_at', null) : Promise.resolve({ data: [] as any[] }),
     ids.length || reports.length ? sb.from('photos').select(PH).in('entity_type', ['reading', 'defect_report']).in('entity_id', [...ids.slice(-80), ...reports.map((x) => x.id)]).is('deleted_at', null) : Promise.resolve({ data: [] as any[] }),
     b?.recipe_id ? sb.from('recipes').select('name').eq('id', b.recipe_id).maybeSingle() : Promise.resolve({ data: null as any })]);
-  return { key: c, readings, reports, b, ph: [...(cp ?? []), ...(rp ?? []), ...(mp ?? []), ...(sp ?? [])] as Photo[], ch: ch ?? [], bc: bc ?? [], lk: (lk ?? []) as any[], ht, feed, clRun, clSteps: cs ?? [], recipe: (rc as any)?.name ?? null };
+  return { key: c, readings, reports, b, ph: [...(cp ?? []), ...(rp ?? []), ...(sp ?? [])] as Photo[], ch: ch ?? [], bc: bc ?? [], lk: (lk ?? []) as any[], ht, feed, clRun, clSteps: cs ?? [], recipe: (rc as any)?.name ?? null };
 }
 const asReports = (dr: any[]) => dr.map((x) => ({ ...reportAsReading(x), cells: x.cells, defect_cells: x.defect_cells, defects: x.defects, note: x.note })) as Reading[];
 function keepCore(cyc: any, raw: Omit<Raw, 'key'>, who: Record<string, string>) {
@@ -84,7 +84,7 @@ const sameStart = (a: string | null | undefined, b: string | null | undefined) =
  *  the running cycle in the floor snapshot is fetched at once, side by side with the runs list; names come from the people already on the phone;
  *  the 3,000-row baseline of past readings follows in the background; the last result is kept per cycle id and shown while it refreshes. */
 export function useRunData(m: Machine, pick?: string | null, people?: { id: string; name: string }[]): RunData | null | undefined {
-  const [, bump] = useReducer((x: number) => x + 1, 0); const [read, setRead] = useState('');   // the machine whose runs list this page has read itself
+  const [, bump] = useReducer((x: number) => x + 1, 0); const [read, setRead] = useState(''); const version = useDataVersion();   // the machine whose runs list this page has read itself
   useEffect(() => {
     let stop = false; const sb = supabase(); const tick = () => { if (!stop) bump(); };
     const g = !pick && m.cycle ? { id: m.cycle.id, batch_id: m.batch?.id ?? null, start_at: m.cycle.start_at } : null;
@@ -117,7 +117,7 @@ export function useRunData(m: Machine, pick?: string | null, people?: { id: stri
       if (paths.length) void photoLinks(paths).then((urls) => { if (!stop) patch({ urls }); }).catch(() => undefined);   // offline: no photo
     })().catch(() => undefined);
     return () => { stop = true; };
-  }, [m.id, pick]); // eslint-disable-line react-hooks/exhaustive-deps -- the snapshot's cycle and the people list seed the first read only
+  }, [m.id, pick, version]); // eslint-disable-line react-hooks/exhaustive-deps -- the snapshot's cycle and the people list seed the first read only
 
   const R = RUNS.get(m.id); if (!R) return undefined;
   const cyc = pickRun(R.runs, pick); if (!cyc) return null;
