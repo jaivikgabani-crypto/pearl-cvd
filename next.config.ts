@@ -17,7 +17,9 @@ const nextConfig: NextConfig = {
   // the screen again and did nothing until it came (owner 10-12-2026: installed app "taps do nothing / slow").
   experimental: { staleTimes: { static: 86_400 } },
   // An internal app: never in a search engine (owner 25-12-2026). Files from public/ are served without Next.js, see public/_headers.
-  headers: async () => [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }],
+  headers: async () => [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+    // data is never answered from a browser or edge copy (02-01-2027)
+    { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'no-store, no-cache, must-revalidate' }] }],
 };
 
 // Sentry: source maps upload only when SENTRY_AUTH_TOKEN/ORG/PROJECT are set (CI/Vercel); otherwise the build is unchanged.

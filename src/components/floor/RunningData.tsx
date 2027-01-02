@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PhotoView from '@/components/PhotoView';
 import { Empty, Loading, Section, Stat } from '@/components/ui';
+import { useDataVersion } from '@/lib/changed';
 import type { Machine } from '@/lib/floor';
 import { photoLinks } from '@/lib/photos';
 import { isOwner } from '@/lib/desk';
@@ -43,8 +44,8 @@ export default function RunningData({ m }: { m: Machine }) {
   const picked = useRef(false); const [kept0] = useState<string>(() => memGet<any[]>(`run_list:${m.id}`)?.[0]?.id ?? '');
   const [cycles, setCycles] = useState<any[] | null>(() => memGet<any[]>(`run_list:${m.id}`) ?? null); const [pick, setPick] = useState<string>(kept0);
   const [d, setD] = useState<{ batch: any; recipe: string | null; readings: any[]; reports: any[]; who: Record<string, string>; dev: Record<string, string>; photos: any[] } | null>(() => memGet<any>(`run_data:${pick}`) ?? null);
-  const [machinePh, setMachinePh] = useState<any[]>([]); const [urls, setUrls] = useState<Record<string, string>>({});
-  const [err, setErr] = useState<string | null>(null);
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [err, setErr] = useState<string | null>(null); const version = useDataVersion();
 
   useEffect(() => {
     const sb = supabase();
@@ -53,9 +54,7 @@ export default function RunningData({ m }: { m: Machine }) {
       .then(({ data, error }) => { if (error) return setErr(error.message); memItem(`run_list:${m.id}`, data ?? []); setCycles(data ?? []);
         // opened from the kept list: move on to the newest run, unless another one was picked by hand
         const newest = data?.[0]?.id ?? ''; if (kept0 && kept0 !== newest) setD((x) => (picked.current ? x : memGet<any>(`run_data:${newest}`) ?? null)); if (!picked.current) setPick(newest); });
-    void sb.from('photos').select('id, storage_path, kind, taken_at').eq('entity_type', 'machine').eq('entity_id', m.id).is('deleted_at', null)
-      .order('taken_at', { ascending: false }).limit(36).then(({ data }) => setMachinePh(data ?? []));
-  }, [m.id]);
+  }, [m.id, version]);
 
   const cyc = cycles?.find((c) => c.id === pick);
   useEffect(() => {
@@ -87,11 +86,11 @@ export default function RunningData({ m }: { m: Machine }) {
   // signed links for every photo on screen (previews; a tap opens the original)
   const [full] = useState<Record<string, string>>({});   // originals: asked for on open (PhotoView path)
   useEffect(() => {
-    const paths = [...new Set([...(d?.photos ?? []), ...machinePh].map((p) => p.storage_path))].filter((p) => !urls[p]);
+    const paths = [...new Set((d?.photos ?? []).map((p) => p.storage_path))].filter((p) => !urls[p]);
     if (!paths.length) return;
     void photoLinks(paths).then((u) => setUrls((x) => ({ ...x, ...u }))).catch(() => undefined);   // offline: no photo
     // the full originals only when a photo is opened (PhotoView path), not for every thumbnail (owner 22-12-2026)
-  }, [d, machinePh]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown = useMemo(() => FIELDS.filter(([k]) => (owner || !GASES.includes(k)) && d?.readings.some((r) => num(r[k]) !== null)), [d, owner]);
   if (err) return <p role="alert" className="m-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{err}</p>;
@@ -189,10 +188,5 @@ export default function RunningData({ m }: { m: Machine }) {
         <p className="mt-1 text-xs text-slate-500">Average growth (µm per hour) of the last {growthRuns.length} finished cycles on {m.code}.</p>
       </Section>}
 
-      {machinePh.length > 0 && <Section title={`Machine photos (${machinePh.length})`}>
-        <div className="grid grid-cols-4 gap-2">{machinePh.map((x) =>
-          <div key={x.id}><PhotoView src={urls[x.storage_path]} full={full[x.storage_path]} path={x.storage_path} lazy alt={`${x.kind} ${when(x.taken_at)}`} className="block aspect-square w-full" />
-            <span className="block truncate text-[11px] text-slate-500">{x.kind.replace('_', ' ')} · {when(x.taken_at).split(',')[0]}</span></div>)}</div>
-      </Section>}
     </div>);
 }
