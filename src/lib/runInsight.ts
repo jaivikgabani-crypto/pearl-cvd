@@ -44,6 +44,13 @@ export function usualBand(history: number[]) {
   return { lo: quantile(s, 0.1)!, hi: quantile(s, 0.9)!, mid: quantile(s, 0.5)! };
 }
 
+/** high / low when a value is outside this machine's usual band by at least one step (a smaller move is noise). Reflected power is a ceiling only:
+ *  0 W and anything under the usual is a well-matched plasma, never a problem (02-01-2027) */
+export function outOfBand(key: string, v: number, band: { lo: number; hi: number }, step: number): 'high' | 'low' | null {
+  if (v - band.hi >= step) return key === 'ref_power' && v <= 0 ? null : 'high';
+  return key !== 'ref_power' && band.lo - v >= step ? 'low' : null;
+}
+
 export type ParamRow = { key: string; label: string; unit: string; now: number | null; start: number | null; lo: number | null; hi: number | null;
   changes: number; band: ReturnType<typeof usualBand>; out: 'high' | 'low' | null; series: number[] };
 
@@ -54,7 +61,7 @@ export function paramRows(run: Reading[], history: Reading[]): ParamRow[] {
     let changes = 0; for (let i = 1; i < series.length; i++) if (Math.abs(series[i] - series[i - 1]) >= p.step) changes++;
     const band = usualBand(values(history, p.key));
     const now = series.at(-1) ?? null;
-    const out: ParamRow['out'] = band && now !== null ? (now - band.hi >= p.step ? 'high' : band.lo - now >= p.step ? 'low' : null) : null;   // a move smaller than one step is noise
+    const out: ParamRow['out'] = band && now !== null ? outOfBand(p.key, now, band, p.step) : null;
     return { ...p, now, start: series[0] ?? null, lo: series.length ? Math.min(...series) : null, hi: series.length ? Math.max(...series) : null, changes, band, out, series };
   }).filter((r) => r.series.length > 0);
 }

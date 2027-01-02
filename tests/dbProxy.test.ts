@@ -33,7 +33,7 @@ describe('forwardDb', () => {
     globalThis.fetch = vi.fn(async () => new Response(new ReadableStream({ start(c) { c.enqueue(e.encode('first')); finish = () => { c.enqueue(e.encode('last')); c.close(); }; } }), { headers: { 'content-type': 'application/json', 'set-cookie': 'x' } }));
     const res = await forwardDb(ask({ method: 'POST', body: '{}' }), BASE, ['rest', 'v1', 'rpc', 'x']); const r = res.body!.getReader();
     expect(new TextDecoder().decode((await r.read()).value)).toBe('first'); finish(); expect(new TextDecoder().decode((await r.read()).value)).toBe('last');
-    expect(res.headers.get('cache-control')).toBe('no-store'); expect(res.headers.get('set-cookie')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe('no-store, no-cache, must-revalidate'); expect(res.headers.get('set-cookie')).toBeNull();
   });
   it('sends the body and query on, and keeps the status', async () => {
     let got = ''; globalThis.fetch = vi.fn(async (u, i) => { got = `${u} ${await new Response(i!.body as ReadableStream).text()}`; return new Response('{}', { status: 403 }); });

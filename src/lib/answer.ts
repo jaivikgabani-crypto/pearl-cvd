@@ -2,6 +2,7 @@
 // One server answer that a screen draws from memory, then from the phone storage, then fresh from the server (owner 23-12-2026: "it can be
 // faster", then "check the whole app"). For the read-only lists and reports; the floor, laser and polish boards have their own copies with the outbox on top.
 import { useCallback, useEffect, useState } from 'react';
+import { useDataVersion } from './changed';
 import { kvSaveSoon, memDrop, memGet, memLoad, memSet } from './db';
 
 type Ask = () => PromiseLike<{ data: unknown; error: { message: string } | null }>;
@@ -25,6 +26,7 @@ export async function warmAnswer(key: string, ask: Ask): Promise<void> {
  *  A list only some may read has the person's id in its key: phones are shared. */
 export function useAnswer<T>(key: string | null, ask: Ask, store = true): { data: T | null; err: string } {
   const [s, setS] = useState<{ key: string | null; data: T | null; err: string }>({ key: null, data: null, err: '' });
+  const version = useDataVersion();   // a save, or coming back to the app: ask again, the copy stays on screen meanwhile
   useEffect(() => {
     if (!key) return;
     let live = true; let done = false;
@@ -32,7 +34,7 @@ export function useAnswer<T>(key: string | null, ask: Ask, store = true): { data
     if (store) void memLoad(key).then(() => { if (!done) show(); }).catch(() => {});
     void refreshAnswer(key, ask, store).then((e) => { done = true; show(e ?? ''); }, () => {});
     return () => { live = false; };
-  }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps -- see above
+  }, [key, version]);   // eslint-disable-line react-hooks/exhaustive-deps -- see above
   return s.key === key ? s : { data: (key && memGet<T>(key)) || null, err: '' };   // another key (a new period): its own copy, never the last one's
 }
 
@@ -40,6 +42,7 @@ export function useAnswer<T>(key: string | null, ask: Ask, store = true): { data
 export function useReload<T>(key: string | null, ask: Ask): { data: T | null; err: string; reload: () => Promise<void> } {
   const [data, setData] = useState<T | null>(() => (key && memGet<T>(key)) || null); const [err, setErr] = useState('');
   const reload = useCallback(async () => { if (!key) return; const e = await refreshAnswer(key, ask); setErr(e ?? ''); if (!e) setData(memGet<T>(key) ?? null); }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps -- ask is read once per key
-  useEffect(() => { if (!key) return; let live = true; void memLoad<T>(key).then((c) => { if (live && c) setData((d) => d ?? c); }).catch(() => {}); void reload(); return () => { live = false; }; }, [key, reload]);
+  const version = useDataVersion();
+  useEffect(() => { if (!key) return; let live = true; void memLoad<T>(key).then((c) => { if (live && c) setData((d) => d ?? c); }).catch(() => {}); void reload(); return () => { live = false; }; }, [key, reload, version]);
   return { data, err, reload };
 }

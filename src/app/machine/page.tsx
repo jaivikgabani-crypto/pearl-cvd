@@ -9,7 +9,6 @@ import Checklist from '@/components/floor/Checklist';
 import EndCycle from '@/components/floor/EndCycle';
 import LoadBatch from '@/components/floor/LoadBatch';
 import LiveTelemetry from '@/components/floor/LiveTelemetry';
-import MachinePhotos from '@/components/floor/MachinePhotos';
 import { type View } from '@/components/floor/Overview';
 import DefectReport from '@/components/floor/DefectReport';
 import { MachineHome, type PastBatch, RunFeedScreen } from '@/components/floor/OwnerMachine';
@@ -40,7 +39,7 @@ function MachineInner() {
   if (!floor) return <Loading text="Loading…" />;
   if (!m) return <p className="p-6">Machine {code} not found. <Link href="/machines" className="underline">Back</Link></p>;
   const back = () => { setView('overview'); if (doParam) router.replace(`/machine?code=${code}`); };
-  const shut = owner && !['overview', 'photos', 'running', 'feed'].includes(view);   // forms the server refuses from the owner
+  const shut = owner && !['overview', 'running', 'feed'].includes(view);   // forms the server refuses from the owner
   const down = view === 'start' && m.state === 'down';   // the server refuses a start on a machine in maintenance
   if (shut || down) return (
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4 lg:pb-10"><h1 className="text-2xl font-bold tracking-tight">{m.code}</h1>
@@ -70,7 +69,6 @@ function MachineInner() {
         goEnd={() => setView('end')} goNext={(next) => router.replace(`/machine?code=${next}&do=reading`)} />}
       {view === 'defect' && <DefectReport m={m} done={back} />}
       {view === 'end' && <EndCycle m={m} floor={floor} done={back} />}
-      {view === 'photos' && <MachinePhotos m={m} done={back} />}
       {view === 'running' && <RunningData m={m} />}
     </main>
   );

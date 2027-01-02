@@ -1321,3 +1321,60 @@ for (const theme of ['light', 'dark'] as const) test.describe(`hold and polish w
     await expect(f.locator('[data-weight]')).not.toContainText('0.00 ct'); await f.scrollIntoViewIfNeeded(); await readable(p); await shot(p, 'batch-facts');
   });
 });
+
+// 02-01-2027: reflected power is a ceiling, the run's name opens its batch, no machine photos, and each piece says where it came from
+const json = (body: unknown) => ({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+for (const theme of ['light', 'dark'] as const) test.describe(`run page and origin ${theme}`, () => {
+  test.use(SIZES.phone);
+  for (const [w, high] of [[0, false], [80, true]] as const) test(`reflected power ${w} W`, async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!);
+    await p.route('**/rest/v1/cycles?*', (r) => r.fulfill(json([
+      { id: 'cy9', machine_id: 'm9', batch_id: 'b109', cycle_no: 3, run_no: 'PE09/MAY-01', status: 'running', start_at: new Date(Date.now() - 59 * 3_600_000).toISOString() },
+      { id: 'cyold', machine_id: 'm9', batch_id: 'b109', cycle_no: 2, run_no: 'PE09/MAY-01', status: 'completed', start_at: new Date(Date.now() - 400 * 3_600_000).toISOString() }])));
+    await p.route('**/rest/v1/rpc/readings_seen*', (r) => {
+      const now = (r.request().postData() ?? '').includes('cy9');
+      return r.fulfill(json(Array.from({ length: 8 }, (_, i) => ({ id: `${now ? 'n' : 'o'}${i}`, cycle_id: now ? 'cy9' : 'cyold', record_type: 'hourly', taken_at: new Date(Date.now() - (8 - i) * 3_600_000).toISOString(), temp: 900, power: 3400, ref_power: now ? w : 36 + (i % 3) / 2 }))));
+    });
+    await openAs(p, 'operator', theme, '/machine?code=PE09');
+    await expect(p.getByRole('tab', { name: /Parameters/ })).toBeVisible();
+    await p.getByRole('tab', { name: /Parameters/ }).click();
+    await expect(p.getByText('Reflected power', { exact: true }).first()).toBeVisible();
+    await expect(p.getByText(/Above this machine.s usual/)).toHaveCount(high ? 1 : 0, { timeout: 15000 });
+    await expect(p.getByText(/Below this machine.s usual|is below this machine/)).toHaveCount(0);
+  });
+  test('the run name opens its batch; no machine photos', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await openAs(p, 'operator', theme, '/machine?code=PE09');
+    const link = p.getByRole('link', { name: 'Open batch details' });
+    await expect(link).toHaveAttribute('href', '/batch?id=b109');
+    await expect(p.getByText(/Machine photos|Take a photo of the machine/)).toHaveCount(0);
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+    await link.click(); await expect(p).toHaveURL(/\/batch\?id=b109/);
+  });
+  test('where each piece came from', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!);
+    const ids = (url: string) => (new URL(url).searchParams.get('id') ?? '').replace(/^in\.\(|\)$/g, '').split(',').map((x) => x.replace(/"/g, '')).filter(Boolean);
+    await p.route('**/rest/v1/blocks?*', (r) => {
+      const url = r.request().url(); const sel = new URL(url).searchParams.get('select') ?? '';
+      if (sel === 'id,block_no') return r.fulfill(json([{ id: 'parent', block_no: 'B22095' }]));
+      if (sel.includes('parent_block_id')) return r.fulfill(json(ids(url).map((id, i) => ({ id, seed_id: null, parent_block_id: i ? 'parent' : null, chocolate_id: null, purchase_id: i ? null : 'pu1' }))));
+      return r.fallback();
+    });
+    await p.route('**/rest/v1/seeds?*', (r) => {
+      const url = r.request().url(); if (!(new URL(url).searchParams.get('select') ?? '').includes('from_block_id')) return r.fallback();
+      return r.fulfill(json(ids(url).map((id) => ({ id, origin: 'slice', from_block_id: 'parent', purchase_id: null }))));
+    });
+    const piece = (n: number, type: string, no: string, piece_id: string) => ({ cell_no: n, type, no, piece_id, color: null, weight: 1.2, start_height: 1.1, height: 1.1, held: false });
+    await p.route('**/rest/v1/rpc/batch_detail*', (r) => r.fulfill(json({ batch_no: 'P1006', status: 'waiting', machine: null, photos: [], pieces: [piece(1, 'block', 'B22000', 'k1'), piece(2, 'block', 'B22001', 'k2'), piece(3, 'seed', 'S20140', 's3')] })));
+    await openAs(p, 'admin', theme, '/batch?id=b6');
+    await p.locator('summary', { hasText: /^Pieces \(/ }).click();
+    const o = p.getByLabel('Origin', { exact: true }); await expect(o.first()).toBeVisible();
+    await expect(o.filter({ hasText: 'Purchase' }).first()).toBeVisible();
+    for (const t of ['Cut from a block', 'From Slicing']) await expect(o.filter({ hasText: t }).first().getByRole('link')).toHaveAttribute('href', '/piece?q=B22095');
+    await o.first().scrollIntoViewIfNeeded();
+    expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'wider than the screen').toBeLessThanOrEqual(0);
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/piece-origin-${theme}.png`, fullPage: true });
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+  });
+});
