@@ -9,6 +9,7 @@ import { codeSearch, keptLetter, packetCode, runFrom, splitLetter } from './peCo
 import { STATUS_WORD } from './adminFix';
 import { ctStats, type Weighed } from './facts';
 import { supabase } from './supabase';
+import { boxBoard } from '@/lib/boxBoard';
 
 export type PacketInfo = { box_no: string; split_seq: number; name: string | null; machine: string | null; /** the machine its blocks came off, when the batch had moved (0176) */ now_machine?: string | null; run: string | null; cycle: number | null; trial: boolean; chocolate: string | null; /** a part of another packet, PKT-41-A (0179): its own letter, never split into new letters by packet.split */ letter?: string | null; holds?: string | null };
 
@@ -68,7 +69,7 @@ export function packetFree(items: PItem[], home: ReadonlySet<string>): { free: P
 
 // several parts of one screen use it: one request for all of them
 let flight: { at: number; p: PromiseLike<{ data: unknown }> } | null = null;
-const askBoard = () => { if (!flight || Date.now() - flight.at > 5000) flight = { at: Date.now(), p: Promise.resolve(supabase().rpc('box_board')) }; return flight.p; };
+const askBoard = () => { if (!flight || Date.now() - flight.at > 5000) flight = { at: Date.now(), p: boxBoard() }; return flight.p; };
 /** every box and packet with what is in it (box_board, cached like /boxes) */
 export function useBoxBoard(): PBox[] | null {
   const [list, setList] = useState<PBox[] | null>(null);

@@ -1378,3 +1378,25 @@ for (const theme of ['light', 'dark'] as const) test.describe(`run page and orig
     expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
   });
 });
+
+// 02-01-2027, as live: BOX-5 read "Box is empty" while its packets waited there between cycles
+test.describe('packets between cycles are in their box', () => {
+  test.use(SIZES.phone);
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  const piece = (id: string, status: string) => ({ id, type: 'block', cell: 1, no: `B2${id}`, code: null, weight: 2, pcs: 1, height: 4, color: null, status, run: 'SEP01', machine: 'PE19', ended: null, hold: null });
+  const bx = (box_no: string, o: object) => ({ id: box_no, box_no, name: null, location: 'Lab Office', note: null, purpose: 'packet', auto_fill: false, in_box_id: 'BOX-5', in_box_no: 'BOX-5', items: [] as object[], seeds: [], ...o });
+  const boards = [bx('BOX-5', { name: 'Lots for Loading', purpose: 'laser', in_box_id: null, in_box_no: null }), bx('PKT-55', { items: [piece('4001', 'in_batch'), piece('4002', 'in_batch')] }),
+    bx('PKT-56', { items: [piece('4003', 'in_batch')] }), bx('PKT-64', { items: [piece('4004', 'at_laser')] })];
+  for (const theme of ['light', 'dark'] as const) test(`in the box; on a machine or at the laser out of it, ${theme}${theme === 'dark' ? ' @dark-mode' : ''}`, async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'box_board', boards);
+    await p.route('**/rest/v1/machine_state?*', (r) => r.fulfill(json([{ batch_id: 'on' }])));
+    await p.route('**/rest/v1/cycles?*', (r) => r.fulfill(json([])));
+    await p.route('**/rest/v1/polish_jobs?*', (r) => r.fulfill(json([])));
+    await p.route('**/rest/v1/batches?*', (r) => r.fulfill(json([{ batch_cells: [{ block_id: '4003', seed_id: null, released_at: null, held_at_cycle: null, deleted_at: null }] }])));
+    await openAs(p, 'supervisor', theme, '/boxes?box=BOX-5');
+    const inside = p.getByRole('region', { name: 'In this box', exact: true }), gone = p.getByRole('region', { name: 'Out of this box' });
+    await expect(inside.locator('[data-lot]')).toHaveCount(1); await expect(p.getByText('Box is empty.')).toHaveCount(0);
+    await expect(gone).toContainText('1 pc in a batch'); await expect(gone).toContainText('1 pc at the laser'); await expect(gone).not.toContainText('2 pcs in a batch');
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/box-between-${theme}.png`, fullPage: true });
+  });
+});
