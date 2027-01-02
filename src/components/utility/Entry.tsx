@@ -3,8 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import PhotoInput from '@/components/PhotoInput';
 import { usePinGate } from '@/components/SignOff';
 import ValueTile from '@/components/ValueTile';
-import { act, fmtHours } from '@/lib/floor';
-import { uuid } from '@/lib/outbox';
+import { actOnce, fmtHours } from '@/lib/floor';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { ageHours, isDue, type UField, type UForm } from '@/lib/utility';
@@ -36,14 +35,16 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
 
   const save = async (thenNext: boolean, force = false) => {
     setErr(null);
-    if (!form.fields.some((f) => v[f.key] !== '')) return setErr('Enter at least one value.');
+    const filled = (k: string) => (v[k] ?? '').trim() !== '';   // spaces alone are no value: the server would refuse them
+    if (form.unit_label && !unit) return setErr(`Choose the ${form.unit_label.toLowerCase()}.`);
+    if (!form.fields.some((f) => filled(f.key))) return setErr('Enter at least one value.');
     const bad = form.fields.find((f) => f.type === 'number' && v[f.key] !== '' && !/^-?\d+(\.\d+)?$/.test(v[f.key]));
     if (bad) return setErr(`${bad.label}: "${v[bad.key]}" is not a number.`);
     if (repeat && last && !changed.length && !force) return setConfirm({ next: thenNext });
     gate(`Save ${form.name}${unit ? ` · ${unit.name}` : ''}`, async () => {
     setSaving(true); try {
-    await act('utility.add', { reading_id: uuid(), form_id: form.id, unit_id: unitId, taken_at: new Date().toISOString(), remark: remark.trim() || null, photos,
-      vals: Object.fromEntries(form.fields.filter((f) => v[f.key] !== '').map((f) => [f.key, v[f.key]])) }, person.id);
+    await actOnce('utility.add', { form_id: form.id, unit_id: unitId, remark: remark.trim() || null, photos,
+      vals: Object.fromEntries(form.fields.filter((f) => filled(f.key)).map((f) => [f.key, v[f.key]])) }, person.id, { idField: 'reading_id', stamp: () => ({ taken_at: new Date().toISOString() }) });
     onDone(thenNext ? nextUnit?.id : undefined);
     } finally { setSaving(false); }
     }, () => setConfirm(null));

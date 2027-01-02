@@ -29,7 +29,7 @@ export default function BioSign({ title, detail, who, passkey, onSigned, onPin, 
     try {
       if (renew) c = fresh(prefetched.current) ? prefetched.current : navigator.onLine ? await serverChallenge('auth', 2500).catch(localChallenge) : localChallenge();
       else c = localChallenge();
-      prefetched.current = null;
+      prefetched.current = null;   // a challenge is tried once
       t0 = Date.now();
       const a = await askBiometric(passkey, c, ctl.signal);
       if (!alive.current || ctl.signal.aborted) return;
@@ -38,6 +38,8 @@ export default function BioSign({ title, detail, who, passkey, onSigned, onPin, 
       if (bad && alive.current) setErr(bad);
     } catch {
       if (!alive.current || ctl.signal.aborted) return;
+      // dismissed or timed out: the next try needs a new one from the server, fetched now so its prompt opens straight from the tap
+      if (renew && navigator.onLine) void serverChallenge('auth').then((x) => { prefetched.current = x; }).catch(() => {});
       fails.current = countFail(fails.current, { auto, ms: Date.now() - t0 });
       if (pinNow(fails.current)) { onPin(); return; }
       setErr(auto && fails.current === 0 ? null : `${name} did not work. Try again or use your PIN.`);
@@ -46,7 +48,7 @@ export default function BioSign({ title, detail, who, passkey, onSigned, onPin, 
   useLayoutEffect(() => {
     alive.current = true;
     if (!started.current) { started.current = true; void run(true); }   // eslint-disable-line react-hooks/immutability
-    return () => { alive.current = false; };
+    return () => { alive.current = false; };   // a prompt left open by a closed sheet is stopped by the next one (onePrompt)
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, inside the tap that opened it
   useEffect(() => { if (ending() && navigator.onLine) void serverChallenge('auth').then((c) => { prefetched.current = c; }).catch(() => {}); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const leave = (then: () => void) => () => { stop.current?.abort(); then(); };

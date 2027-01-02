@@ -53,11 +53,31 @@ export const fresh = (c: Challenge | null | undefined, now = Date.now()): c is C
 /** for a sign-off without the server: checked on this phone only */
 export const localChallenge = (): Challenge => ({ challenge: b64u(crypto.getRandomValues(new Uint8Array(32))), rpId: window.location.hostname, personId: '', personName: '', at: Date.now(), server: false });
 
+/** the browser is given 60 s; a prompt that was left behind (app switched, iOS) may then never answer at all, so this side stops it too */
+export const PROMPT_MS = 65_000;
+let open_: AbortController | null = null;
+/** one prompt at a time, and none that hangs: the one still open is stopped first (a phone refuses a second request), and it always ends */
+export async function onePrompt<T>(ask: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal, ms = PROMPT_MS): Promise<T> {
+  open_?.abort();
+  const ctl = (open_ = new AbortController());
+  const stop = () => ctl.abort();
+  if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, { once: true });
+  const timer = setTimeout(stop, ms);
+  try {
+    return await new Promise<T>((ok, no) => {
+      const gone = () => no(new DOMException('The prompt was closed', 'AbortError'));
+      if (ctl.signal.aborted) return gone();
+      ctl.signal.addEventListener('abort', gone, { once: true });
+      ask(ctl.signal).then(ok, no);
+    });
+  } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); if (open_ === ctl) open_ = null; }
+}
+
 /** Face ID / Fingerprint, checked on the phone against the saved public key. Call straight from the tap. Throws when refused or cancelled. */
 export async function askBiometric(k: LocalPasskey, c: Challenge, signal?: AbortSignal): Promise<Assertion> {
-  const cred = (await navigator.credentials.get({ signal, publicKey: {
+  const cred = (await onePrompt((s) => navigator.credentials.get({ signal: s, publicKey: {
     challenge: unb64u(c.challenge), rpId: c.rpId, userVerification: 'required', timeout: 60_000,
-    allowCredentials: [{ type: 'public-key', id: unb64u(k.credentialId), transports: ['internal'] }] } })) as PublicKeyCredential | null;
+    allowCredentials: [{ type: 'public-key', id: unb64u(k.credentialId), transports: ['internal'] }] } }), signal)) as PublicKeyCredential | null;
   if (!cred) throw new Error('CANCELLED');
   const r = cred.response as AuthenticatorAssertionResponse;
   const a: Assertion = { credentialId: b64u(cred.rawId), authenticatorData: new Uint8Array(r.authenticatorData),
@@ -74,10 +94,10 @@ export const finishAuth = (a: Assertion, sessionId: string) => post<{ ok: boolea
 /** make this phone's passkey (the person is signed in by PIN). Call straight from the tap with a challenge already fetched. */
 export async function enroll(c: Challenge, deviceId: string, label: string): Promise<LocalPasskey> {
   const id = new TextEncoder().encode(c.personId);
-  const cred = (await navigator.credentials.create({ publicKey: {
+  const cred = (await onePrompt((signal) => navigator.credentials.create({ signal, publicKey: {
     challenge: unb64u(c.challenge), rp: { id: c.rpId, name: 'Pearl CVD' }, user: { id, name: c.personName, displayName: c.personName },
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }], attestation: 'none', timeout: 60_000,
-    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' } } })) as PublicKeyCredential | null;
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' } } }))) as PublicKeyCredential | null;
   if (!cred) throw new Error('CANCELLED');
   const r = cred.response as AuthenticatorAttestationResponse;
   const row = await post<Row>('register-finish', { attestationObject: b64u(r.attestationObject), clientDataJSON: b64u(r.clientDataJSON), label });

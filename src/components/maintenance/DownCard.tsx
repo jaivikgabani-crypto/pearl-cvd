@@ -6,9 +6,8 @@ import { usePinGate } from '@/components/SignOff';
 import PhotoInput from '@/components/PhotoInput';
 import Sheet from '@/components/ui/Sheet';
 import { Button } from '@/components/ui';
-import { act } from '@/lib/floor';
+import { actOnce } from '@/lib/floor';
 import { BLOCKERS, downFor, fromIstInput, istInput, mday, type MEvent, partLine, type PartLog, readyChoices, readyText, type WorkLog } from '@/lib/maintenance';
-import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import LogPhotos from './LogPhotos';
@@ -22,8 +21,8 @@ export function WorkLogSheet({ e, close, done }: { e: MEvent; close: () => void;
   const [work, setWork] = useState(''); const [blocker, setBlocker] = useState(e.blocker ?? ''); const [ready, setReady] = useState(e.expected_at ?? ''); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [err, setErr] = useState('');
   const changedB = blocker.trim() !== (e.blocker ?? ''); const changedR = !!ready && ready !== (e.expected_at ?? ''); const any = !!work.trim() || changedB || changedR || photos.length > 0;
   const save = () => { if (!any) return setErr('Write what was done, what it waits for or when it is ready.'); if (!person) return; setErr('');
-    gate(`${e.machine}: work log`, async (who) => { const id = uuid(); const at = new Date().toISOString();
-      await act('maintenance.log', { id, machine_id: e.machine_id, maintenance_id: e.id, machine: e.machine, work: work.trim() || null, blocker: changedB ? blocker.trim() : null, expected_at: changedR ? ready : null, photos, signed_by: who.id }, person.id);
+    gate(`${e.machine}: work log`, async (who) => { const at = new Date().toISOString();
+      const id = await actOnce('maintenance.log', { machine_id: e.machine_id, maintenance_id: e.id, machine: e.machine, work: work.trim() || null, blocker: changedB ? blocker.trim() : null, expected_at: changedR ? ready : null, photos, signed_by: who.id }, person.id, { idField: 'id' });
       done({ id, machine_id: e.machine_id, machine: e.machine, maintenance_id: e.id, at, by: who.name, work: work.trim() || null, blocker: changedB ? blocker.trim() : null, expected_at: changedR ? ready : null, photos: [] }); }); };
   const choices = readyChoices(now);
   return (<><Sheet label="Work log" title={`${e.machine} · work log`} close={close} footer={<>{err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}<Button big full onClick={save}>Save work log · PIN</Button></>}>
@@ -44,7 +43,7 @@ export function WorkLogSheet({ e, close, done }: { e: MEvent; close: () => void;
 function ReadySheet({ e, close, done }: { e: MEvent; close: () => void; done: (note: string) => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [note, setNote] = useState('');
   return (<><Sheet label="Back in work" title={`${e.machine} is ready again`} close={close} footer={<Button big full onClick={() => person && gate(`${e.machine} back from maintenance`, async () => {
-    await act('maintenance.end', { machine_id: e.machine_id, maintenance_id: e.id, note: note.trim() || null }, person.id); done(note.trim()); })}>Back from maintenance · PIN</Button>}>
+    await actOnce('maintenance.end', { machine_id: e.machine_id, maintenance_id: e.id, note: note.trim() || null }, person.id); done(note.trim()); })}>Back from maintenance · PIN</Button>}>
     <p className="text-sm text-slate-600">{e.reason_label}{e.reason ? ` · ${e.reason}` : ''}. Next is the prep checklist.</p>
     <label className="block"><span className="mb-1 block text-sm font-semibold">What fixed it? (optional)</span>
       <input className={input} value={note} onChange={(x) => setNote(x.target.value)} aria-label="What fixed it" placeholder="e.g. New seal, leak test ok" /></label>

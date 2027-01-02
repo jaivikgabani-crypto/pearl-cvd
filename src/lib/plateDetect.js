@@ -148,7 +148,7 @@ function autoRows(img, total) {
 }
 const P = { slip: 1, quick: 170, angles: [-15, -12, -9, -6, -3, 0, 3, 6, 9, 12, 15], S: 112, sub: 1, cutEdge: .7, gapMin: 14, gapK: 1.2, tau: .9, pen: .3, out: .5, clip: 30, cutMin: .2, cutStep: 16, cutSame: 24, cutGap: 34 };
 
-export function detect(img, rows, box) {
+function detectIn(img, rows, box) {
   // rotation: 3 degree steps on a small copy, the best three in full, then a closer look at the winner (a finer angle step made rows slip)
   let c = null, ang = 0; const RAD = Math.PI / 180, tryAt = (d, near) => { const t = coarse(img, rows, d * RAD, near, box); t.v = t.score - .004 * Math.abs(d); if (t.score > 0 && (!c || t.v > c.v)) { c = t; ang = d * RAD; } };
   const order = P.quick ? P.angles.map(d => ({ d, v: coarse(img, rows, d * RAD, null, box, P.quick).score - .004 * Math.abs(d) })).sort((p, q) => q.v - p.v).slice(0, 3).map(z => z.d) : P.angles;
@@ -254,10 +254,30 @@ function fit(img, rows, c, ang) {
 }
 // Only the number of blocks is known. Look twice, at normal and at low contrast.
 // Same rows both times: trust it. Different rows: return both and let the person choose.
-export function detectAuto(img, total) {
+function detectAutoIn(img, total) {
   const found = [];
   for (const clip of [30, 12]) { P.clip = clip; const c = autoRows(img, total); if (c && !found.some(f => f.rows.join() === c.rows.join())) found.push(c); }
   P.clip = 30;
   const options = found.map(c => Object.assign(fit(img, c.rows, c, c.ang), { rows: c.rows }));
   return options.length ? { options, sure: options.length === 1 } : null;
+}
+
+// No photo bigger than this reaches the finder (PR 5B): a whole iPhone photo (12 to 48 MP) in here could take the tab down. The cropper
+// already sends a small copy; anything larger is shrunk first and the answer is given back in the caller's own pixels.
+export const MAX_INPUT = 1600;
+export function shrink(img, max = MAX_INPUT) {
+  const k = max / Math.max(img.width, img.height); if (!(k < 1)) return { img, k: 1 };
+  const W = img.width, H = img.height, w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k)), s = img.data, data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) { const y0 = Math.floor(y * H / h), y1 = Math.max(y0 + 1, Math.floor((y + 1) * H / h));
+    for (let x = 0; x < w; x++) { const x0 = Math.floor(x * W / w), x1 = Math.max(x0 + 1, Math.floor((x + 1) * W / w)); let r = 0, g = 0, b = 0, n = 0;
+      for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const p = (j * W + i) * 4; r += s[p]; g += s[p + 1]; b += s[p + 2]; n++; }
+      const o = (y * w + x) * 4; data[o] = r / n; data[o + 1] = g / n; data[o + 2] = b / n; data[o + 3] = 255; } }
+  return { img: { data, width: w, height: h }, k: w / W };
+}
+const up = (f, k) => (k === 1 ? f : { ...f, quads: f.quads.map((q) => q.map(([x, y]) => [x / k, y / k])), size: f.size / k });
+export function detect(img, rows, box) {
+  const s = shrink(img); const f = detectIn(s.img, rows, box && box.map((v) => v * s.k)); return f && up(f, s.k);
+}
+export function detectAuto(img, total) {
+  const s = shrink(img); const r = detectAutoIn(s.img, total); return r && { ...r, options: r.options.map((f) => up(f, s.k)) };
 }

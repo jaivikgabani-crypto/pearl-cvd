@@ -8,29 +8,37 @@ import { jpegComplete } from './photos';
 import { imageSize } from './imageSize';
 
 export const MAX_PX = 16_000_000; const FIND_PX = 1600; export const QUALITY = 0.92;
+/** a photo beyond this is refused: even opening it shrunk decodes it whole first (a 48 MP iPhone photo passes) */
+export const MAX_SOURCE_PX = 64_000_000; const MAX_UNKNOWN_BYTES = 25 * 1024 * 1024;
+export const TOO_BIG = 'This photo is too large for this phone. Take it again at the normal camera size.';
+export const NO_MEMORY = 'This phone is short of memory. Close other apps and try again.';
+const context = (c: HTMLCanvasElement, o?: CanvasRenderingContext2DSettings) => { const g = c.getContext('2d', o); if (!g) throw new Error(NO_MEMORY); return g; };
 export const freeCanvas = (c: HTMLCanvasElement | null | undefined) => { if (c) c.width = c.height = 0; };
 
 /** the photo upright on a canvas of at most MAX_PX */
 export async function openPhoto(blob: Blob): Promise<HTMLCanvasElement> {
-  const s = await imageSize(blob).catch(() => null); const k = s ? Math.min(1, Math.sqrt(MAX_PX / (s.w * s.h))) : 1;
+  const s = await imageSize(blob).catch(() => null);
+  // size not readable (HEIC and the like): the file's own weight is the only warning before it is decoded whole
+  if (s ? s.w * s.h > MAX_SOURCE_PX : blob.size > MAX_UNKNOWN_BYTES) throw new Error(TOO_BIG);
+  const k = s ? Math.min(1, Math.sqrt(MAX_PX / (s.w * s.h))) : 1;
   let src: ImageBitmap | HTMLImageElement; let url: string | null = null;
   try { src = k < 1 ? await createImageBitmap(blob, { resizeWidth: Math.floor(s!.w * k), resizeHeight: Math.floor(s!.h * k), resizeQuality: 'high' }) : await createImageBitmap(blob); }
   catch { url = URL.createObjectURL(blob); src = await new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('This photo cannot be opened on this phone.')); i.src = url!; }); }
   const W = 'naturalWidth' in src ? src.naturalWidth : src.width, H = 'naturalHeight' in src ? src.naturalHeight : src.height;
   const f = Math.min(1, Math.sqrt(MAX_PX / (W * H))); const c = document.createElement('canvas'); c.width = Math.floor(W * f); c.height = Math.floor(H * f);
-  const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height);
+  const g = context(c); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height);
   if ('close' in src) src.close(); if (url) URL.revokeObjectURL(url);
   return c;
 }
 /** a quarter turn to the right; the old canvas is emptied */
 export function turnPhoto(c: HTMLCanvasElement): HTMLCanvasElement {
-  const o = document.createElement('canvas'); o.width = c.height; o.height = c.width; const g = o.getContext('2d')!;
+  const o = document.createElement('canvas'); o.width = c.height; o.height = c.width; const g = context(o);
   g.translate(o.width, 0); g.rotate(Math.PI / 2); g.drawImage(c, 0, 0); freeCanvas(c); return o;
 }
 /** a small copy for the finder, and how much smaller it is */
 export function findPixels(c: HTMLCanvasElement): { img: Pixels; k: number } {
   const k = Math.min(1, FIND_PX / Math.max(c.width, c.height)); const s = document.createElement('canvas'); s.width = Math.round(c.width * k); s.height = Math.round(c.height * k);
-  const g = s.getContext('2d', { willReadFrequently: true })!; g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, s.width, s.height);
+  const g = context(s, { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, s.width, s.height);
   const d = g.getImageData(0, 0, s.width, s.height); freeCanvas(s); return { img: { data: d.data, width: d.width, height: d.height }, k };
 }
 

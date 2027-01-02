@@ -477,6 +477,26 @@ export async function act(kind: string, payload: Record<string, unknown>, person
   } finally { saving(false); }
 }
 
+const once = new Map<string, { id: string; at: number; job?: Promise<string> }>();
+export const RETRY_MS = 15 * 60_000;
+/** `act` for a form whose record has no number yet (utility, cylinders, maintenance, repair). `act` names a retry by the ids in the payload;
+ *  these forms had none that stayed, so after a lost connection the next, different save could be answered with the first one's
+ *  "applied" and never stored, and a repair challan could be stored twice. Here a retry is the same VALUES: they keep their ids (saved once),
+ *  changed values are a new save, and a second tap while one is on its way waits for that one. Returns the record id (`idField`). */
+export function actOnce(kind: string, payload: Record<string, unknown>, personSessionId: string, opts: { idField?: string; /** sent, but not part of "the same values": the time */ stamp?: () => Record<string, unknown> } = {}): Promise<string> {
+  const sig = `${kind}|${JSON.stringify({ ...payload, signed_by: undefined })}`;
+  let o = once.get(sig);
+  if (o?.job) return o.job;
+  if (!o || Date.now() - o.at > RETRY_MS) once.set(sig, (o = { id: uuid(), at: Date.now() }));
+  const mine = o;
+  const job = (async () => {
+    await act(kind, { ...payload, ...(opts.idField ? { [opts.idField]: mine.id } : {}), ...opts.stamp?.() }, personSessionId, new Date(), undefined, { attempt: `${sig}|${mine.id}` });
+    once.delete(sig); return mine.id;
+  })().finally(() => { mine.job = undefined; });
+  mine.job = job;
+  return job;
+}
+
 /** Batch-sign (owner 19-12-2026): several items saved in ONE sync_push under one PIN. Each item keeps its own id across retries, and
  *  device times are 1 ms apart so the server keeps their order. Any refusal → red card + SaveRefused (the applied ones stay saved). */
 export async function actMany(list: { kind: string; payload: Record<string, unknown> }[], personSessionId: string, title = `${list.length} signed`) {

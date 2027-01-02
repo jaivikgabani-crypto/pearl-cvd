@@ -4,10 +4,9 @@
 import { useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Tabs } from '@/components/ui';
-import { act } from '@/lib/floor';
+import { actOnce } from '@/lib/floor';
 import { COMMON_PARTS, partChoices, partGap, type PartLog, type RegPart, type Source, SOURCES } from '@/lib/maintenance';
 import { useNumKeys } from '@/lib/numkeys';
-import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
@@ -31,9 +30,9 @@ export default function PartForm({ machines, openId, parts, machine, notDown, pi
     const rep = kind === 'replaced'; const serial = chosen?.serial ?? (newS.trim() || null); const old = fitted.find((p) => p.id === oldId)?.serial ?? (oldS.trim() || null);
     const from = source === 'machine' ? ` from ${donorCode}` : source === 'new' ? ' (new)' : source === 'spare' ? ' from spare stock' : ' back from repair';
     gate(rep ? `${code}: ${name.trim()}${from}` : `${code}: change noted`, async (who) => {
-      const id = uuid(); const data = source === 'new' && rep ? { make: make.trim() || null, model: model.trim() || null, supplier: supplier.trim() || null, cost: cost ? Number(cost) : null } : {};
-      await act('maintenance.part', { id, machine_id: m, maintenance_id: openId(m), kind, part_name: name.trim(), note: note.trim() || null, signed_by: who.id,
-        ...(rep ? { source, donor_machine_id: donor || null, part_id: partId || null, new_serial: serial, old_part_id: oldId || null, old_serial: old, old_to: hasOld ? oldTo : null, ...data } : {}) }, person.id);
+      const data = source === 'new' && rep ? { make: make.trim() || null, model: model.trim() || null, supplier: supplier.trim() || null, cost: cost ? Number(cost) : null } : {};
+      const id = await actOnce('maintenance.part', { machine_id: m, maintenance_id: openId(m), kind, part_name: name.trim(), note: note.trim() || null, signed_by: who.id,
+        ...(rep ? { source, donor_machine_id: donor || null, part_id: partId || null, new_serial: serial, old_part_id: oldId || null, old_serial: old, old_to: hasOld ? oldTo : null, ...data } : {}) }, person.id, { idField: 'id' });
       done({ id, machine_id: m, machine: code, maintenance_id: openId(m), kind, part_name: name.trim(), old_serial: rep ? old : null, new_serial: rep ? serial : null, note: note.trim() || null, at: new Date().toISOString(), by: who.name,
         source: rep ? source || null : null, other_machine: donorCode || null, old_to: rep && hasOld ? oldTo : null });
     });
