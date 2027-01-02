@@ -9,6 +9,7 @@ import { Card, Empty, Loading, Page, Pill, Swap } from '@/components/ui';
 import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
+import { isOwner } from '@/lib/desk';
 import { memItem } from '@/lib/answer';
 import { memGet } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
@@ -20,14 +21,14 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 
 
 function HeatInner() {
   const cid = useSearchParams().get('cycle') ?? ''; const router = useRouter();
-  const { person, can } = useSession(); const { gate, pinEl } = usePinGate({ allowOther: true });   // any operator signs a round with their own PIN (21-12-2026)
+  const { person, boot, can } = useSession(); const { gate, pinEl } = usePinGate({ allowOther: true });   // any operator signs a round with their own PIN (21-12-2026)
   const [d, setD] = useState<Status | null | undefined>(() => memGet<Status>(`heat:${cid}`)); const [furnace, setFurnace] = useState('PE15'); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
   const load = useCallback(() => supabase().rpc('heat_status', { p_cycle: cid }).then(({ data }) => { if (data) memItem(`heat:${cid}`, data); setD((data as Status) ?? null); }), [cid]);
   useEffect(() => { if (cid) void load(); }, [cid, load]);
   if (!cid) return <Page title="Heat treatment" back><Empty>Open it from a cycle result.</Empty></Page>;
   if (d === undefined) return <Loading text="Loading…" />;
   if (!d) return <Page title="Heat treatment" back><Empty>Cycle not found.</Empty></Page>;
-  const passed = d.rounds.some((r) => r.result === 'pass'); const canAct = !!person && can('floor.end_cycle');
+  const passed = d.rounds.some((r) => r.result === 'pass'); const canAct = !!person && can('floor.end_cycle') && !isOwner(person, boot);
   const round = (result: 'pass' | 'fail') => gate(`Round ${d.rounds.length + 1} · ${result === 'pass' ? 'Stress removed' : 'Stress remaining'}`, async (who) => {
     setBusy(true); try { await act('heat.round', { round_id: uuid(), cycle_id: d.cycle_id, furnace: furnace.trim() || 'PE15', result, note: note.trim() || null, signed_by: who.id }, person!.id); setNote(''); await load(); } finally { setBusy(false); }
   });

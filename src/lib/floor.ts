@@ -405,7 +405,7 @@ export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
-  const said = /^(?:BOX_RULE|REASON_NAME_REQUIRED|REASON_NAME_TOO_LONG|REASON_CODE_TOO_LONG|REASON_NAME_TAKEN|UNKNOWN_REASON|CHIP_[A-Z_]+|UNKNOWN_CHIP|SIZE_REQUIRED|FINAL_SIZE_MISSING|NOTHING_TO_PLACE|NOT_RECEIVED_YET|APPROVER_REQUIRED|NOT_YOUR_OWN|SIDE_REQUIRED|APPROVAL_NEEDED|APPROVE_IT|NOT_APPROVED|KERF|UNIT_MISTAKE|TARGET_HEIGHT|ONE_LOT_PER_SEND|HOLD_ONLY_IN_BATCH|SLICE_NOT_ISSUED|AT_LEAST_ONE_SLICE_REQUIRED|UNKNOWN_CELL|ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|PACKET_FIRST|TOO_MANY_LOTS|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|HOLDER_IS_NOT_THE_MOLY|MOLY_NO_DIAMETER|MOLY_WRONG_SIZE|NO_WHOLE_CHOCOLATE|JOB_CLOSED|LASER_ALREADY_ISSUED|LASER_PLAN_ROLE|POLISH_SIDE|PROCESS_REQUIRED|SR_TARGET|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|FIX_[A-Z_]+|PIECE_BUSY|UNKNOWN_MOLY|MOLY_ON_A_BATCH|MOLY_NOT_AVAILABLE|RUN_NAME_TAKEN|START_HAS_RESULT|START_TOO_OLD|BATCH_HAS_GROWN|BATCH_NOT_WAITING|NO_CYCLE_YET|CYCLE_NOT_FOUND|HISTORY_LOOP|HISTORY_EMPTY|HISTORY_LATER|SHEET_[A-Z_]+|ARCHIVE_[A-Z]+|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|WEIGHT_TOO_HIGH|POLISH_JOB_IS_[A-Z]+|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING|NOT_IN_MAINTENANCE|NOTHING_TO_SAVE|DONOR_REQUIRED|PART_REQUIRED|PART_NOT_FOUND|PART_ALREADY_HERE|PART_NOT_THERE|PART_ON_OTHER_MACHINE|PART_AT_REPAIR|ALREADY_AT_REPAIR|CHALLAN_NO_WRONG|CHALLAN_NO_TAKEN|NO_PARTS|ACID_BOILING_PENDING|TOO_NEW_FOR_BACKLOG|ON_A_LASER_JOB|CHOCOLATE_[A-Z_]+|UNKNOWN_CHOCOLATE|ALREADY_RECONCILED|NO_FINISHED_CYCLE|GROWN_AGAIN|NO_PIECES_RECORDED|CHOOSE_WHAT_WAS_DONE|SEED_COUNT_REQUIRED|CHECK_THE_WEIGHT|CHECK_THE_HEIGHT|BACKLOG_CHANGED) \(([\s\S]+)\)$/.exec(reason.trim());
+  const said = /^(?:BOX_ALREADY_SENT|BOX_EMPTY|BOX_BLOCKED|BOX_CHANGED|BOX_IN_RUN|WEIGHT_PER_LOT|CYCLE_RUNNING|BOX_RULE|REASON_NAME_REQUIRED|REASON_NAME_TOO_LONG|REASON_CODE_TOO_LONG|REASON_NAME_TAKEN|UNKNOWN_REASON|CHIP_[A-Z_]+|UNKNOWN_CHIP|SIZE_REQUIRED|FINAL_SIZE_MISSING|NOTHING_TO_PLACE|NOT_RECEIVED_YET|APPROVER_REQUIRED|NOT_YOUR_OWN|SIDE_REQUIRED|APPROVAL_NEEDED|APPROVE_IT|NOT_APPROVED|KERF|UNIT_MISTAKE|TARGET_HEIGHT|ONE_LOT_PER_SEND|HOLD_ONLY_IN_BATCH|SLICE_NOT_ISSUED|AT_LEAST_ONE_SLICE_REQUIRED|UNKNOWN_CELL|ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|PACKET_FIRST|TOO_MANY_LOTS|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|HOLDER_IS_NOT_THE_MOLY|MOLY_NO_DIAMETER|MOLY_WRONG_SIZE|NO_WHOLE_CHOCOLATE|JOB_CLOSED|LASER_ALREADY_ISSUED|LASER_PLAN_ROLE|POLISH_SIDE|PROCESS_REQUIRED|SR_TARGET|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|FIX_[A-Z_]+|PIECE_BUSY|UNKNOWN_MOLY|MOLY_ON_A_BATCH|MOLY_NOT_AVAILABLE|RUN_NAME_TAKEN|START_HAS_RESULT|START_TOO_OLD|BATCH_HAS_GROWN|BATCH_NOT_WAITING|NO_CYCLE_YET|CYCLE_NOT_FOUND|HISTORY_LOOP|HISTORY_EMPTY|HISTORY_LATER|SHEET_[A-Z_]+|ARCHIVE_[A-Z]+|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|WEIGHT_TOO_HIGH|POLISH_JOB_IS_[A-Z]+|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING|NOT_IN_MAINTENANCE|NOTHING_TO_SAVE|DONOR_REQUIRED|PART_REQUIRED|PART_NOT_FOUND|PART_ALREADY_HERE|PART_NOT_THERE|PART_ON_OTHER_MACHINE|PART_AT_REPAIR|ALREADY_AT_REPAIR|CHALLAN_NO_WRONG|CHALLAN_NO_TAKEN|NO_PARTS|ACID_BOILING_PENDING|TOO_NEW_FOR_BACKLOG|ON_A_LASER_JOB|CHOCOLATE_[A-Z_]+|UNKNOWN_CHOCOLATE|ALREADY_RECONCILED|NO_FINISHED_CYCLE|GROWN_AGAIN|NO_PIECES_RECORDED|CHOOSE_WHAT_WAS_DONE|SEED_COUNT_REQUIRED|CHECK_THE_WEIGHT|CHECK_THE_HEIGHT|BACKLOG_CHANGED) \(([\s\S]+)\)$/.exec(reason.trim());
   if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
   const plain = /^(UNKNOWN_BATCH|AT_LASER|ALREADY_AT_POLISH|UNKNOWN_PIECE)$/.exec(reason.trim());
   if (plain) return { UNKNOWN_BATCH: 'This batch is not there any more. Go back and pick it again.', AT_LASER: 'Receive the pieces from the laser first.', ALREADY_AT_POLISH: 'Receive the pieces from polish first.', UNKNOWN_PIECE: 'This piece is not there any more. Go back and pick it again.' }[plain[1]]!;
@@ -428,6 +428,9 @@ export function photoIdsOf(v: unknown, out: string[] = []): string[] {
  *  would always be refused again) or when the form says so (`attempt`). */
 const attempts = new Map<string, string>();
 export const attemptKey = (kind: string, payload: unknown, attempt?: string) => attempt ?? `${kind}|${entityKeys(payload).sort().join(',')}`;
+/** a box that reads as no number ("2..5") becomes NaN, which JSON would send as "nothing": the save is refused instead (01-01-2027) */
+export const badNumber = (v: unknown): boolean => (typeof v === 'number' ? !Number.isFinite(v) : !!v && typeof v === 'object' && Object.values(v).some(badNumber));
+export const BAD_NUMBER = 'One of the numbers cannot be read (for example two dots). Correct it and save again.';
 const fail = (text: string, reason: string): never => { announce({ level: 'fail', title: 'Not saved', sub: text }); throw new SaveRefused(text, reason); };
 const saving = (on: boolean) => window.dispatchEvent(new CustomEvent('pearl-saving', { detail: on }));
 
@@ -436,6 +439,7 @@ const saving = (on: boolean) => window.dispatchEvent(new CustomEvent('pearl-savi
  *  Refused / no answer → red card and SaveRefused is thrown, so the form stays as it is. */
 export async function act(kind: string, payload: Record<string, unknown>, personSessionId: string, at = new Date(),
                           then?: Pick<Ack, 'ask' | 'next'> | null, opts: { draft?: string | null; attempt?: string; /** the server's own answer to this save */ onResult?: (r: unknown) => void } = {}) {
+  if (badNumber(payload)) fail(BAD_NUMBER, 'BAD_NUMBER');
   if (!navigator.onLine) fail(NO_INTERNET, 'OFFLINE');
   // a sign-in that has ended (or ends within a minute) would be refused by the server: ask for the PIN first
   const ps = await kvGet<{ id: string; expiresAt: string }>('person_session');
@@ -468,14 +472,35 @@ export async function act(kind: string, payload: Record<string, unknown>, person
     if (a) announce({ ...(then?.next?.length ? { ...a, ...then } : a), ...(made.length ? { level: 'big' as const, made } : {}), state: 'confirmed' });
     const n = resultNumbers(r!.result); const shown = !!a && made.length > 0;   // a second card would cover the first
     announceNumbers(shown ? [] : n.made, shown ? [] : n.seeds, n.renamed, kind === 'laser.send' ? String(payload.to_name ?? '') : undefined);
-    void Promise.all([refreshFloor(true), refreshLaser(true), refreshUtility(true), kind.startsWith('polish.') && refreshPolish(true)]);   // live data straight away
+    void Promise.all([refreshFloor(true), refreshLaser(true), refreshUtility(true), (kind.startsWith('polish.') || (kind === 'vault.send' && payload.dest === 'polish')) && refreshPolish(true)]);   // live data straight away
     return id;
   } finally { saving(false); }
+}
+
+const once = new Map<string, { id: string; at: number; job?: Promise<string> }>();
+export const RETRY_MS = 15 * 60_000;
+/** `act` for a form whose record has no number yet (utility, cylinders, maintenance, repair). `act` names a retry by the ids in the payload;
+ *  these forms had none that stayed, so after a lost connection the next, different save could be answered with the first one's
+ *  "applied" and never stored, and a repair challan could be stored twice. Here a retry is the same VALUES: they keep their ids (saved once),
+ *  changed values are a new save, and a second tap while one is on its way waits for that one. Returns the record id (`idField`). */
+export function actOnce(kind: string, payload: Record<string, unknown>, personSessionId: string, opts: { idField?: string; /** sent, but not part of "the same values": the time */ stamp?: () => Record<string, unknown> } = {}): Promise<string> {
+  const sig = `${kind}|${JSON.stringify({ ...payload, signed_by: undefined })}`;
+  let o = once.get(sig);
+  if (o?.job) return o.job;
+  if (!o || Date.now() - o.at > RETRY_MS) once.set(sig, (o = { id: uuid(), at: Date.now() }));
+  const mine = o;
+  const job = (async () => {
+    await act(kind, { ...payload, ...(opts.idField ? { [opts.idField]: mine.id } : {}), ...opts.stamp?.() }, personSessionId, new Date(), undefined, { attempt: `${sig}|${mine.id}` });
+    once.delete(sig); return mine.id;
+  })().finally(() => { mine.job = undefined; });
+  mine.job = job;
+  return job;
 }
 
 /** Batch-sign (owner 19-12-2026): several items saved in ONE sync_push under one PIN. Each item keeps its own id across retries, and
  *  device times are 1 ms apart so the server keeps their order. Any refusal → red card + SaveRefused (the applied ones stay saved). */
 export async function actMany(list: { kind: string; payload: Record<string, unknown> }[], personSessionId: string, title = `${list.length} signed`) {
+  if (list.some((x) => badNumber(x.payload))) fail(BAD_NUMBER, 'BAD_NUMBER');
   if (!navigator.onLine) fail(NO_INTERNET, 'OFFLINE');
   const ps = await kvGet<{ id: string; expiresAt: string }>('person_session');
   if (!ps || Date.parse(ps.expiresAt) - Date.now() < 60_000) { window.dispatchEvent(new Event('pearl-pin-needed')); fail(SIGN_IN_ENDED, 'NO_VALID_PERSON_SESSION'); }

@@ -8,3 +8,6 @@ export interface Found { /** 4 corners per block (top left, top right, bottom ri
 export function detect(img: Pixels, rows: number[], box?: Box | null): Found | null;
 /** only the number of pieces known: one answer when sure, else two to choose from */
 export function detectAuto(img: Pixels, total: number): { options: (Found & { rows: number[] })[]; sure: boolean } | null;
+/** the longest side the finder works on; larger pictures are shrunk first */
+export const MAX_INPUT: number;
+export function shrink(img: Pixels, max?: number): { img: Pixels; k: number };

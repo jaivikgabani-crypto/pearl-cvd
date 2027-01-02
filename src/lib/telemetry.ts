@@ -54,16 +54,24 @@ export const isFresh = (l: Live | null | undefined, now: number) => { const a = 
 export const agoText = (min: number) => (min < 1 ? 'just now' : min < 60 ? `${min} min ago` : min < 2880 ? `${Math.floor(min / 60)} h ago` : `${Math.floor(min / 1440)} days ago`);
 
 const round = (v: number | null, dp: number) => (v === null || v === undefined ? null : Number(Number(v).toFixed(dp)));
-/** Reading-form boxes the live values can fill, by field key. Power is the form's own unit, W (never kW). Set points and moly
- *  values are not in the machine's log. Empty when the data is not fresh. */
+/** Reading-form boxes the live values can fill, by field key. Power is the form's own unit, W (never kW). The chamber and
+ *  plenum set points only when the PLC is heard (else they carry on from the last reading); moly values never. Empty when the data is not fresh. */
 export function autofill(l: Live | null | undefined, now: number, type: 'hourly' | 'pre_process'): Record<string, string> {
   if (!l || !isFresh(l, now)) return {};
   const v: Record<string, number | null> = { temp: round(l.temperature_c, 0), power: round(l.fp_w, 0), ref_power: round(l.rp_w, 0),
-    chamber: round(l.pres_chamber_torr, 2), plenum: round(l.pres_plenum_torr, 2), h2: round(l.h2, 0) };
+    chamber: round(l.pres_chamber_torr, 2), plenum: round(l.pres_plenum_torr, 2), h2: round(l.h2, 0),
+    chamber_set: round(waterNum(l, 'pres_chamber_sp'), 2), plenum_set: round(waterNum(l, 'pres_plenum_sp'), 2) };
   // the vacuum before a start: only a gauge value that is plainly a vacuum (under 1 Torr)
   if (type === 'pre_process' && l.tpr270_torr !== null && l.tpr270_torr > 0 && l.tpr270_torr < 1) v.m_torr = round(l.tpr270_torr * 1000, 1);
   return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && Number.isFinite(x)).map(([k, x]) => [k, String(x)]));
 }
+
+/** a number the PLC gave, kept with the water values; null = not heard */
+export const waterNum = (l: Pick<Live, 'water'>, key: string): number | null => { const v = l.water?.[key]; return v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v); };
+/** the gas supply at the inlet, PSIA, with LabVIEW's own limits (CH4 at 204 = HI); empty = the PLC is not heard */
+export const INLETS = [['h2', 'H2', 20, 75], ['ch4', 'CH4', 20, 75], ['n2', 'N2', 20, 75], ['co2', 'CO2', 20, 75], ['ar', 'Ar', 0, 75]] as const;
+export const inlets = (l: Pick<Live, 'water'>) => INLETS.flatMap(([k, name, lo, hi]) => { const v = waterNum(l, `${k}_inlet_psia`);
+  return v === null ? [] : [{ key: k, name, value: v, flag: v > hi ? 'HI' as const : v < lo ? 'LO' as const : null }]; });
 
 /** an alarm about cooling or compressed air: the health section opens and is marked */
 export const healthAlarm = (on: Pick<AlarmNow, 'label' | 'category'>[]) => on.some((a) => a.category === 'cooling' || a.label === 'CDA Air Low');

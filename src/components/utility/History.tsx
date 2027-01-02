@@ -1,4 +1,5 @@
 'use client';
+import { csvText } from '@/lib/csv';
 import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/session';
 import { useAnswer } from '@/lib/answer';
@@ -17,7 +18,7 @@ export default function History({ form, back }: { form: UForm; back: () => void 
   const csv = () => {
     const head = ['Date time', 'Shift', ...(form.unit_label ? [form.unit_label] : []), ...form.fields.map((f) => f.label + (f.unit ? ` (${f.unit})` : '')), 'Remark', 'By'];
     const lines = (rows ?? []).map((r) => [t(r.taken_at), r.shift ?? '', ...(form.unit_label ? [r.unit ?? ''] : []), ...form.fields.map((f) => String(r.vals[f.key] ?? '')), r.remark ?? '', r.by ?? '']);
-    return 'data:text/csv;charset=utf-8,' + encodeURIComponent([head, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n'));
+    return 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvText([head, ...lines]));
   };
   return (
     <main className="mx-auto w-full max-w-5xl space-y-4 px-4 pb-6 pt-4">

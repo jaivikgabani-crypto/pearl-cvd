@@ -28,9 +28,16 @@ export function readingMetrics(now: Values, before: Values): Metric[] {
 }
 /** "893 °C (+3)" */
 export const metricText = (m: Metric) => `${fmtN(m.v)} ${METRIC.find((x) => x.k === m.k)!.unit}${m.d === null ? '' : ` (${m.d > 0 ? '+' : ''}${fmtN(m.d)})`}`;
-/** a reading photo has no slot of its own: named by the order taken, as the form asks for them (1 Plasma · 2 Seeds · 3 Screen) */
-export const READING_SHOTS = ['Plasma', 'Seeds', 'Screen'];
-export const shotName = (i: number) => READING_SHOTS[i] ?? `Photo ${i + 1}`;
+/** the chips under a reading: a set point and its actual are one, "Chamber 98 / 100" (actual of set); reflected power is "Refl" */
+export function paramChips(params: { k: string; v: number }[], label: (k: string) => string, unit: (k: string) => string): { keys: string[]; text: string }[] {
+  const at = new Map(params.map((p) => [p.k, p.v])); const done = new Set<string>();
+  return params.flatMap((p) => {
+    const k = p.k.replace(/_set$/, ''); if (done.has(k)) return []; done.add(k);
+    const set = at.get(`${k}_set`), act = at.get(k); const u = unit(k) ? ` ${unit(k)}` : '';
+    if (set === undefined) return [{ keys: [k], text: `${k === 'ref_power' ? 'Refl' : label(k)} ${fmtN(act!)}${u}` }];
+    return [{ keys: [k, `${k}_set`], text: `${label(k).replace(/ act\.$/, '')} ${act === undefined ? '—' : fmtN(act)} / ${fmtN(set)}${u}` }];
+  });
+}
 
 const IST_MS = 5.5 * 3_600_000;
 export type FeedShift = { key: string; kind: 'day' | 'night'; /** start of the shift, ms */ from: number };

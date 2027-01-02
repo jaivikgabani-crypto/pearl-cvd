@@ -188,3 +188,9 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-30 PR: Lab Stock Today (Admin only) + one status per lot (REJECT vs Hold for Laser badge); no migration.
 2026-12-31 PR #186: held pieces in no packet (OK and REJECT) need packet + label before a Vault box, also when recorded in one; no migration.
 2026-12-31 PR: Make a batch is one polished-first flow (majority wins = next cycle); closed batches no longer keep polished pieces in_batch; migration 0205 (not applied).
+2027-01-02 PR 5B: passkey prompts, plate photo size, labels, once-only saves, Owner-only rights/shifts (0213, not applied), light contrast.
+2027-01-02 PR #211: send a whole vault box to Laser / Polish; re-add of an in-run piece is a no-op; migration 0214 (not applied).
+2027-01-02 One-off: PKT-56 re-weighed, 7 lots packed in BOX-5 as PKT-66 to PKT-72 (new batch P1174).
+2027-01-02 One-off: PE09 JAN-01-27 (P1175) ready for C1, 51 seeds S20562-S20612, LJ/0061 + LJ/0050 closed.
+2027-01-02 BOX-5 send fix: lots between cycles now go, one job per batch (0215, not applied).
+2027-01-02 One-off: P1174 + PKT-72 renamed PE04 AUG-02-26 -> PE14 AUG-02-26 (names only).

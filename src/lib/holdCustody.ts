@@ -35,13 +35,20 @@ export const freeWhy = (p: { reason: string | null }) => holdParts(p.reason).why
 
 export interface FreePiece { cell_id: string; piece_id: string; piece_type: 'block' | 'seed'; piece_no: string; batch_id: string; batch_no: string; cell_no: number | null;
   height: number | null; weight: number | null; decision: HoldTag | null; reason: string | null; packet_no: string | null; ran: Ran | null }
-export interface HandedPiece { cell_id: string; piece_no: string; piece_type: 'block' | 'seed'; batch_no: string; cell_no: number | null; height: number | null;
+export interface HandedPiece { cell_id: string; piece_no: string; piece_type: 'block' | 'seed'; batch_no: string; cell_no: number | null; height: number | null; /** measured at stage 2, OK pieces (0211) */ final_height?: number | null;
   proposed: HoldTag; proposed_why: string | null; final: HoldTag | null; final_why: string | null; packet_no: string | null; ran: Ran | null }
 export interface MadePacket { tag: HoldTag; box_id: string; box_no: string; name: string; pcs: number; ct: number; vault_no: string; vault_role: string; vault_name: string | null }
 export interface Handover { id: string; status: 'pending' | 'verified' | 'cancelled'; proposed_at: string; proposed_by_id: string; proposed_by: string; proposed_ct: number; note: string | null;
   verified_at: string | null; verified_by: string | null; ok_ct: number | null; reject_ct: number | null; verify_note: string | null; packets: MadePacket[] | null;
   cancelled_at: string | null; cancelled_by: string | null; cancel_reason: string | null; pieces: HandedPiece[] }
 export interface Custody { free: FreePiece[]; handovers: Handover[] }
+
+/** the height box of an OK piece at stage 2: what was typed, else the height it is known at; mm, 0–100 */
+export const heightText = (typed: string | undefined, known: number | null) => typed ?? (known ? Number(known).toFixed(2) : '');
+export const heightOk = (t: string) => Number(t) > 0 && Number(t) <= 100;
+/** what hold.audit is sent: every piece's verdict, and the OK pieces' measured height */
+export const verdicts = <T extends { cell_id: string; height: number | null }>(pieces: T[], tag: (p: T) => HoldTag | null, typed: Record<string, string>) =>
+  pieces.map((p) => ({ cell_id: p.cell_id, tag: tag(p), ...(tag(p) === 'OK' ? { height: Number(heightText(typed[p.cell_id], p.height)) } : {}) }));
 
 export const splitOf = (tags: (HoldTag | null | undefined)[]) => ({ ok: tags.filter((t) => t === 'OK').length, reject: tags.filter((t) => t === 'REJECT').length });
 export const splitText = (tags: (HoldTag | null | undefined)[]) => { const s = splitOf(tags); return `${s.ok} OK · ${s.reject} REJECT`; };

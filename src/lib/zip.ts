@@ -32,25 +32,36 @@ export function makeZip(files: { name: string; data: Uint8Array | string }[]): U
   return out;
 }
 
-async function inflateRaw(d: Uint8Array): Promise<Uint8Array> {
-  const s = new Blob([d as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(s).arrayBuffer());
+/** what a zip may open to (01-01-2027): a tiny file that unpacks to gigabytes would stop the phone */
+export const ZIP_MAX_BYTES = 400 * 1024 * 1024, ZIP_MAX_FILES = 5000;
+export const ZIP_TOO_BIG = 'This zip is too big to open here. Split it into smaller ones.';
+
+async function inflateRaw(d: Uint8Array, room: number): Promise<Uint8Array> {
+  const r = new Blob([d as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const parts: Uint8Array[] = []; let n = 0;
+  for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > room) { await r.cancel().catch(() => {}); throw new Error(ZIP_TOO_BIG); } parts.push(value); }
+  const out = new Uint8Array(n); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
 }
 
 /** Entries of a zip (folders skipped), read from its central directory. */
-export async function readZip(buf: ArrayBuffer | Uint8Array): Promise<{ name: string; data: Uint8Array }[]> {
+export async function readZip(buf: ArrayBuffer | Uint8Array, maxBytes = ZIP_MAX_BYTES): Promise<{ name: string; data: Uint8Array }[]> {
   const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf); const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let e = -1; for (let i = b.length - 22; i >= Math.max(0, b.length - 65_558); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
   if (e < 0) throw new Error('Not a zip file');
   const n = v.getUint16(e + 10, true); let p = v.getUint32(e + 16, true); const out: { name: string; data: Uint8Array }[] = []; const td = new TextDecoder();
+  if (n > ZIP_MAX_FILES) throw new Error(ZIP_TOO_BIG);
+  let room = maxBytes;
   for (let k = 0; k < n; k++) {
     if (v.getUint32(p, true) !== 0x02014b50) break;
     const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true);
     const name = td.decode(b.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
     if (name.endsWith('/')) continue;
     const start = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true); const raw = b.subarray(start, start + csize);
-    if (method === 0) out.push({ name, data: raw.slice() });
-    else if (method === 8) out.push({ name, data: await inflateRaw(raw) });
+    if (method !== 0 && method !== 8) continue;
+    if (method === 0 && raw.length > room) throw new Error(ZIP_TOO_BIG);
+    const data = method === 0 ? raw.slice() : await inflateRaw(raw, room);
+    room -= data.length; out.push({ name, data });
   }
   return out;
 }

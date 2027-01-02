@@ -12,6 +12,12 @@ as it is" and a negative number (-0.01) means OFF (checked against every recipe 
 Online (31-12-2026): "Data\\Online", the same FFT format, no header, written every ~3 s whether or not the operator made a run
 file: used only while the run log is standing still.
 
+PLC and MW generator (2027-01-02): LabVIEW already asks the PLC (Siemens S7-1200) and the microwave generator over Modbus TCP
+on the cabinet switch. With Windows' own pktmon (needs an elevated task) their answers are LISTENED TO for 2 s a minute and
+read here: true set points, actuals, gas inlet pressures, MW power and temperatures, with or without a run file. The PLC takes
+ONE Modbus client and that is LabVIEW, so this program never opens a connection to port 502. No pktmon or no PLC answer seen:
+the text logs above, as before. Nothing is written under C:\\MPCVD.
+
 Usage: python collector.py [--config config.json] [--once] [--check]
 Needs only numpy. No secret is kept in this file: machine, address and token come from config.json (outside git)."""
 import argparse
@@ -19,8 +25,11 @@ import json
 import logging
 import logging.handlers
 import os
+import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -50,6 +59,201 @@ WATER = {"chamber_flow": "chamber water flow", "stage_flow": "stage water flow",
 # Data\Online has no header: its columns by place. 0 = row number, 1 = LabVIEW time; 7 is a second pressure (not the plenum)
 ONLINE_COLS = {2: "tpr270", 3: "temperature", 4: "fp", 5: "rp", 6: "pres. chamber", 8: "h2", 9: "ch4", 10: "n2", 11: "co2", 12: "ar"}
 log = logging.getLogger("collector")
+
+# ── Modbus TCP seen on the cabinet switch (never asked for: LabVIEW asks, we listen) ────────────────────
+MODBUS_PORT = 502
+PLC_IP, MW_IP = "192.168.0.1", "192.168.0.3"
+PLC_UNIT, MW_UNIT = 0, 1
+CAPTURE_S = 2.0
+IDLE_TORR = 5.0            # below this the chamber is not holding a plasma: a silent MW generator is switched off
+# PLC holding registers from 0, each value a Float32 big endian (ABCD) in two registers: name -> first register
+PLC_FLOATS = {"h2_sp": 0, "ch4_sp": 2, "n2_sp": 4, "co2_sp": 6, "ar_sp": 8, "pres_chamber_sp": 10, "pres_plenum_sp": 12,
+              "h2": 14, "ch4": 16, "n2": 18, "co2": 20, "ar": 22, "pres_chamber_torr": 24, "pres_plenum_torr": 26,
+              "h2_inlet_psia": 28, "ch4_inlet_psia": 30, "n2_inlet_psia": 32, "co2_inlet_psia": 34, "ar_inlet_psia": 36,
+              "tpr270_v": 38, "cda_bar": 40, "temperature_c": 42, "stage_flow": 44, "stage_out_c": 46, "chamber_flow": 48,
+              "mw_flow": 50}
+PLC_STATUS = 52            # two registers, the bit mask in the low word
+MW_RP, MW_FP, MW_CPU, MW_HEAD, MW_HEAD_WATER = 4224, 4225, 4288, 4289, 4320
+PLC_WATER = ("stage_flow", "stage_out_c", "chamber_flow", "mw_flow")
+PLC_EXTRA = ("pres_chamber_sp", "pres_plenum_sp", "h2_inlet_psia", "ch4_inlet_psia", "n2_inlet_psia", "co2_inlet_psia",
+             "ar_inlet_psia", "status_bitmask")
+
+
+def pcapng_frames(data):
+    """-> Ethernet frames of every Enhanced Packet Block; a cut or unknown block is left out"""
+    i, end, links = 0, "<", []
+    while i + 12 <= len(data):
+        if data[i:i + 4] == b"\x0a\x0d\x0d\x0a":  # section header: says the byte order
+            end, links = ("<" if data[i + 8:i + 12] == b"\x4d\x3c\x2b\x1a" else ">"), []
+        kind, size = struct.unpack_from(end + "II", data, i)
+        if size < 12 or size % 4 or i + size > len(data):
+            return
+        body = data[i + 8:i + size - 4]
+        if kind == 1 and len(body) >= 2:
+            links.append(struct.unpack_from(end + "H", body)[0])
+        elif kind == 6 and len(body) >= 20:
+            iface, _, _, got, _ = struct.unpack_from(end + "IIIII", body)
+            if (links[iface] if iface < len(links) else 1) == 1:  # Ethernet
+                yield body[20:20 + got]
+        i += size
+
+
+def tcp_of(frame):
+    """Ethernet / IPv4 / TCP -> (src, sport, dst, dport, seq, payload) or None"""
+    if len(frame) < 14:
+        return None
+    at, kind = 14, struct.unpack_from(">H", frame, 12)[0]
+    if kind == 0x8100 and len(frame) >= 18:
+        at, kind = 18, struct.unpack_from(">H", frame, 16)[0]
+    if kind != 0x0800 or len(frame) < at + 20:
+        return None
+    ihl, total, proto = (frame[at] & 15) * 4, struct.unpack_from(">H", frame, at + 2)[0], frame[at + 9]
+    if proto != 6 or frame[at] >> 4 != 4:
+        return None
+    end = at + total if total else len(frame)  # 0 = left to the network card; else this cuts Ethernet padding
+    t = at + ihl
+    if len(frame) < t + 20:
+        return None
+    sport, dport, seq = struct.unpack_from(">HHI", frame, t)
+    src, dst = (".".join(map(str, frame[at + o:at + o + 4])) for o in (12, 16))
+    return src, sport, dst, dport, seq, frame[t + (frame[t + 12] >> 4) * 4:end]
+
+
+def modbus_registers(data):
+    """a capture -> {(server ip, unit): {register: value}} from FC03 question / answer pairs; the newest answer wins.
+    An answer does not say which registers it holds, so one whose question was not captured is left out."""
+    asked, seen, out = {}, set(), {}
+    for frame in pcapng_frames(data):
+        p = tcp_of(frame)
+        if not p:
+            continue
+        src, sport, dst, dport, seq, body = p
+        if MODBUS_PORT not in (sport, dport):
+            continue
+        i = 0
+        while i + 8 <= len(body):
+            tx, proto, length, unit, fc = struct.unpack_from(">HHHBB", body, i)
+            if proto != 0 or length < 2 or i + 6 + length > len(body):
+                break
+            pdu = body[i + 8:i + 6 + length]
+            i += 6 + length
+            key = (src, seq, tx, dst)  # the same packet seen going in and out of a network part
+            if key in seen or fc != 3:
+                continue
+            if dport == MODBUS_PORT and len(pdu) == 4:
+                asked[(src, sport, dst, tx, unit)] = struct.unpack(">HH", pdu)
+            elif sport == MODBUS_PORT and pdu:
+                q = asked.pop((dst, dport, src, tx, unit), None)
+                if not q or pdu[0] != q[1] * 2 or len(pdu) != 1 + pdu[0]:
+                    continue
+                regs = struct.unpack(">%dH" % q[1], pdu[1:])
+                out.setdefault((src, unit), {}).update((q[0] + k, v) for k, v in enumerate(regs))
+            else:
+                continue
+            seen.add(key)
+    return out
+
+
+def float_at(regs, n):
+    if n not in regs or n + 1 not in regs:
+        return None
+    v = struct.unpack(">f", struct.pack(">HH", regs[n], regs[n + 1]))[0]
+    return round(v, 4) if v == v and abs(v) < 1e7 else None
+
+
+def tpr270_torr(volts):
+    """the gauge's signal (V) -> Torr"""
+    return None if volts is None or not 0 < volts <= 11 else float("%.4g" % (10 ** (volts - 5.5) / 1.33322))
+
+
+def plc_values(regs):
+    out = {k: float_at(regs, n) for k, n in PLC_FLOATS.items()}
+    out = {k: v for k, v in out.items() if v is not None}
+    t = tpr270_torr(out.pop("tpr270_v", None))
+    if t is not None:
+        out["tpr270_torr"] = t
+    lo, hi = regs.get(PLC_STATUS + 1), regs.get(PLC_STATUS)
+    if lo is not None:
+        out["status_bitmask"] = lo or hi or 0
+    return out
+
+
+def mw_values(regs, rated_w):
+    """MW generator (HMS Anybus): power as a share of the rating in thousandths, temperatures two to a register"""
+    out = {}
+    for k, n in (("rp_w", MW_RP), ("fp_w", MW_FP)):
+        if rated_w and n in regs and regs[n] <= 1100:
+            out[k] = round(regs[n] / 1000.0 * rated_w, 1)
+    if MW_CPU in regs:
+        out["cpu_in_c"], out["cpu_out_c"] = regs[MW_CPU] >> 8, regs[MW_CPU] & 255
+    if MW_HEAD in regs:
+        out["mw_head_c"] = regs[MW_HEAD] & 255
+    if MW_HEAD_WATER in regs:
+        out["mw_head_in_c"], out["mw_head_out_c"] = regs[MW_HEAD_WATER] >> 8, regs[MW_HEAD_WATER] & 255
+    return out
+
+
+def reactor_config(cfg):
+    """IP addresses and rated MW watts from LabVIEW's MASTER file (one tab separated line, read only); config.json's
+    rated_kw wins; no file or a value that cannot be right = the defaults, and no rating"""
+    out = {"plc_ip": PLC_IP, "mw_ip": MW_IP, "rated_w": None}
+    try:
+        with open_shared(cfg.get("master_path") or r"C:\MPCVD\Config\MASTER") as f:
+            cells = [c.strip() for c in f.read(65536).decode("latin-1").splitlines()[0].split("\t")]
+    except (OSError, IndexError):
+        cells = []
+    for key, col in (("mw_ip", 1), ("plc_ip", 3)):
+        parts = cells[col].split(".") if len(cells) > col else []
+        if len(parts) == 4 and all(x.isdigit() and int(x) < 256 for x in parts):
+            out[key] = cells[col]
+    rated = num(cells[18]) if len(cells) > 18 else None
+    own = num(cfg.get("rated_kw"))
+    if own is not None and 1 <= own <= 100:
+        rated = own * 1000
+    out["rated_w"] = rated if rated is not None and 1000 <= rated <= 100000 else None
+    return out
+
+
+def pktmon_capture(seconds=CAPTURE_S, run=None, sleep=time.sleep, workdir=None):
+    """listen to TCP 502 for a moment with Windows' pktmon -> pcapng bytes, None = not possible here.
+    Filters, the session and both temporary files are removed whatever happens."""
+    if run is None:
+        if os.name != "nt":
+            return None
+
+        def run(args):
+            exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "pktmon.exe")  # never one found on PATH
+            return subprocess.run([exe] + args, capture_output=True, timeout=30, creationflags=0x08000000).returncode
+
+    def quiet(args):
+        try:
+            return run(args)
+        except (OSError, subprocess.SubprocessError):
+            return -1
+    tmp = tempfile.mkdtemp(prefix="pearl-pm-", dir=workdir)
+    etl, pcap = os.path.join(tmp, "c.etl"), os.path.join(tmp, "c.pcapng")
+    try:
+        quiet(["stop"])
+        quiet(["filter", "remove"])
+        if quiet(["filter", "add", "PearlModbus", "-t", "TCP", "-p", str(MODBUS_PORT)]) != 0:
+            return None  # not there, or not elevated. Never capture without the filter
+        # the whole packet (the default keeps 128 bytes, an answer is about 200). Newer Windows, then 1809's words
+        if all(quiet(a) != 0 for a in (["start", "--capture", "--comp", "nics", "--pkt-size", "0", "--file-name", etl],
+                                       ["start", "--capture", "--pkt-size", "0", "--file-name", etl],
+                                       ["start", "--etw", "-p", "0", "-f", etl])):
+            return None
+        sleep(seconds)
+        quiet(["stop"])
+        if quiet(["etl2pcap", etl, "--out", pcap]) != 0 and quiet(["pcapng", etl, "-o", pcap]) != 0:
+            return None
+        with open(pcap, "rb") as f:
+            return f.read(20 * 1024 * 1024)
+    except OSError:
+        return None
+    finally:
+        quiet(["stop"])
+        quiet(["filter", "remove"])
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 class Unreadable(Exception):
@@ -218,7 +422,7 @@ def points(live, steps):
     return out
 
 
-def detect(live, recipes, memory=None):
+def detect(live, recipes, memory=None, exact=False):
     """live: {h2, ch4, n2, co2, ar, pressure, power}; recipes: {name: steps}; memory: kept by the caller for one run
     -> None (no recipes, a value missing, plasma off, nothing matches) or {"detected_recipe_name", "<gas>_sp"…}.
     A full recipe matches a step when pressure and power are within 10 %. An overlay matches on its gases alone, one of which
@@ -227,7 +431,8 @@ def detect(live, recipes, memory=None):
     then the gas pattern, then fewest bad gases, a full recipe before an overlay, then the recipe that asks for no gas which
     is not flowing, then the closest. Nothing matches = the run's last matched recipe if it can still be the one (full:
     pressure and power fit; overlay: one of its gases still flows), else no answer. Recipes that fit equally well are all
-    named; a set point they disagree on, or none of them sets, is not sent."""
+    named; a set point they disagree on, or none of them sets, is not sent.
+    exact: the gases given are the PLC's own set points, so not one may differ from what the step asks."""
     memory = {} if memory is None else memory
     if not recipes or any(live.get(k) is None for k in FIELDS):
         return None
@@ -245,7 +450,7 @@ def detect(live, recipes, memory=None):
             if full and (step["pressure"] is None or step["power"] is None):
                 continue  # before the recipe has set its process: nothing to place it by
             r = compare(live, step, off)
-            if not r["fits"]:
+            if not r["fits"] or (exact and (r["bad"] or r["tier"])):
                 continue
             extra = len(used - flowing - asked)
             rank = (r["unset"], r["tier"], r["bad"], 0 if full else 1, extra, r["distance"] + cost)
@@ -299,6 +504,36 @@ class Recipes:
             except (Unreadable, OSError) as err:
                 log.warning("recipe %s: %s", name, err)
         return {os.path.splitext(n)[0]: steps for n, (_, steps) in self.files.items() if steps}
+
+
+def detect_plc(sample, recipes, memory=None):
+    """the PLC's set points and chamber set point with the power measured: which recipe asks exactly this? Only the name:
+    the set points sent are the PLC's. Nothing asks it = no name (a mix of the operator's own)."""
+    live = {g: sample.get(g + "_sp") for g in GASES}
+    live["pressure"], live["power"] = sample.get("pres_chamber_sp"), sample.get("fp_w")
+    name = (detect(live, recipes, memory, exact=True) or {}).get("detected_recipe_name")
+    return {"detected_recipe_name": name} if name else {}
+
+
+def plc_sample(plc, mw, logged, at):
+    """one reading from the PLC and the MW generator; the run log, when it is being written, fills what they do not say
+    (valves, rotary pump, and MW values without a generator answer). -> the sample the app takes"""
+    base = dict(logged or {})
+    for g in GASES:  # a recipe match from the log's actuals is not this reading's
+        base.pop(g + "_sp", None)
+    base.pop("detected_recipe_name", None)
+    water = dict(base.get("water") or {})
+    water.update({k: plc[k] for k in PLC_WATER if k in plc})
+    water.update({k: v for k, v in mw.items() if k not in ("fp_w", "rp_w")})
+    out = {**base, "at": at, "water": water}
+    out.update({k: v for k, v in plc.items() if k not in PLC_WATER})
+    if "fp_w" in mw or "rp_w" in mw:
+        out.update({k: mw[k] for k in ("fp_w", "rp_w") if k in mw})
+    elif not mw and plc.get("pres_chamber_torr", IDLE_TORR) < IDLE_TORR:
+        out["fp_w"] = out["rp_w"] = 0  # switched off between runs
+    out.setdefault("valves", None)
+    out.setdefault("rotary_pump", None)
+    return out
 
 
 def detect_sample(sample, recipes, memory=None):
@@ -551,14 +786,18 @@ def flush(cfg, spool, send=post):
 
 
 class Collector:
-    def __init__(self, cfg, home):
+    def __init__(self, cfg, home, capture=None):
         self.cfg = cfg
+        self.home = home
+        self.capture = capture or (lambda: pktmon_capture(workdir=home))
+        self.listening = None  # so a change is logged once
         self.state_path = os.path.join(home, "state.json")
         self.spool = os.path.join(home, "spool.jsonl")
         self.state = load_json(self.state_path, {})
         self.run_due = 0.0
         self.beat = 0.0
         self.recipes = Recipes(cfg.get("recipe_dir") or r"C:\MPCVD\Part A Recipe")
+        self.latest = None  # the run log's last reading
 
     def run_part(self, now):
         """the machine's news: {source_file, interval_s, sample, points} or None. The run log; while that stands still
@@ -570,6 +809,52 @@ class Collector:
             if run or now - st.st_mtime <= STALE_S:
                 return run
         return self.online_part(now)
+
+    def listen(self):
+        """-> (PLC values, MW values) seen this minute, or None: then the text logs are all there is"""
+        if self.cfg.get("passive_capture") is False:
+            return None
+        try:
+            who = reactor_config(self.cfg)
+            data = self.capture()
+            regs = modbus_registers(data) if data else {}
+            plc = plc_values(regs.get((who["plc_ip"], PLC_UNIT), {}))
+            mw = mw_values(regs.get((who["mw_ip"], MW_UNIT), {}), who["rated_w"])
+        except Exception:  # listening must never stop the text logs
+            log.exception("passive capture failed")
+            return None
+        state = "no capture" if not data else "no PLC answers seen" if not plc else "listening"
+        if state != self.listening:
+            log.info("PLC / MW: %s", state)
+            self.listening = state
+        return (plc, mw) if "h2_sp" in plc and "pres_chamber_torr" in plc else None
+
+    def with_plc(self, run, heard, now):
+        """this minute's news with the PLC's reading as the latest one; without a run file being written the reading
+        is also the minute's point, so the history goes on"""
+        plc, mw = heard
+        latest = None
+        try:  # what the log says, only while it is being written
+            path = find_run_file(self.cfg["data_dir"])
+            if path and now - os.stat(path).st_mtime <= STALE_S:
+                latest = self.latest or None
+        except OSError:
+            pass
+        sample = plc_sample(plc, mw, latest, iso(int(now)))
+        sample["serial"] = run["sample"]["serial"] if run else int(now)
+        try:
+            sample.update(detect_plc(sample, self.recipes.load(), self.state.setdefault("plc_recipe", {})))
+        except Exception:
+            log.exception("recipe detection failed")
+        if run:
+            return {**run, "sample": sample}
+        if latest:  # the run log is alive, only nothing new this minute: its rows will bring their own point
+            return {"source_file": self.state.get("source_file") or "PLC", "interval_s": 60, "sample": sample, "points": []}
+        water = sample["water"]
+        vals = {k: sample.get(k) for k in CORE}
+        stats = {k: [v, v, v, 1] for k, v in {**vals, **water}.items() if isinstance(v, (int, float))}
+        point = {"at": iso(int(now // 60) * 60), "n": 1, "first_serial": int(now), "last_serial": int(now), "stats": stats, "latest": vals}
+        return {"source_file": "PLC", "interval_s": 60, "sample": sample, "points": [point]}
 
     def read_rows(self, path, parse, **how):
         """the rows of a file that may be written at this very moment: tried three times, None = look again next minute"""
@@ -632,6 +917,7 @@ class Collector:
         """one point a minute (avg / min / max of every row in it) and the latest reading with its recipe"""
         self.state["last_t"] = fresh[-1]["t"]
         sample = sample_of(fresh[-1])
+        self.latest = dict(sample)
         try:
             sample.update(detect_sample(sample, self.recipes.load(), self.state.setdefault("recipe", {})) or {})
         except Exception:  # the readings go out whatever the recipe folder holds
@@ -652,6 +938,9 @@ class Collector:
                 run = self.run_part(now)
             except OSError as e:
                 log.warning("data folder: %s", e)
+        heard = self.listen()
+        if heard:
+            run = self.with_plc(run, heard, now)
         if run:
             payload.update(run)
         if run or alarms:
@@ -720,6 +1009,12 @@ def main(argv=None):
         if os.path.isfile(online):
             rows = parse_online(read_run(online, trailing=True)[0])
             print("Online rows:", len(rows), "last:", json.dumps(sample_of(rows[-1])) if rows else None)
+        who = reactor_config(cfg)
+        data = pktmon_capture()
+        regs = modbus_registers(data) if data else {}
+        print("PLC / MW:", json.dumps(who), "capture:", len(data) if data else "not possible (Windows 10 1809+, elevated)")
+        print("PLC:", json.dumps(plc_values(regs.get((who["plc_ip"], PLC_UNIT), {}))))
+        print("MW:", json.dumps(mw_values(regs.get((who["mw_ip"], MW_UNIT), {}), who["rated_w"])))
         print("alarm lines (48 h):", json.dumps(new_alarms(cfg["data_dir"], {}, time.time())[-5:], indent=2))
         return
     c = Collector(cfg, home)

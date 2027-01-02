@@ -14,13 +14,18 @@ import { supabase } from '@/lib/supabase';
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' });
 const named = (m: MolyRow) => molyName(m as unknown as Moly);
+/** the molies a search finds: by name, number, batch, run or machine */
+export function molyFind(list: MolyRow[], q: string): MolyRow[] {
+  const t = q.trim().toLowerCase().replace(/^#/, '');
+  return list.filter((m) => !t || `${named(m)} ${m.moly_no} ${m.batch_no ?? ''} ${m.run ? batchCode(m.machine, m.run) : ''} ${m.machine ?? ''} ${m.run ?? ''}`.toLowerCase().includes(t));
+}
 
 export default function MolyRegister({ q, online, admin, onChange }: { q: string; online: boolean; admin: boolean; onChange: () => void }) {
   const { data, err, reload } = useReload<MolyRow[]>(online ? 'moly_register' : null, () => supabase().rpc('moly_register'));
   const [state, setState] = useState<MolyState | ''>(''); const [open, setOpen] = useState<Set<number>>(new Set()); const [more, setMore] = useState<string | null>(null);
   const [fix, setFix] = useState<{ rows: MolyRow[]; to: 'available' | 'scrapped' } | null>(null);
-  const t = q.trim().toLowerCase().replace(/^#/, '');
-  const found = useMemo(() => (data ?? []).filter((m) => !t || `${named(m)} ${m.moly_no} ${m.batch_no ?? ''} ${m.run ? batchCode(m.machine, m.run) : ''} ${m.machine ?? ''} ${m.run ?? ''}`.toLowerCase().includes(t)), [data, t]);
+  const t = q.trim();
+  const found = useMemo(() => molyFind(data ?? [], q), [data, q]);
   const list = useMemo(() => found.filter((m) => !state || molyState(m) === state), [found, state]); const groups = useMemo(() => molyGroups(list, (m) => diameter(m as unknown as Moly)), [list]);
   if (!data) return err ? <p role="alert" className="text-sm text-red-700">Could not load the molies. Check the internet and try again.</p> : <Loading text="Loading the molies…" />;
   const marked = found.filter((m) => molyState(m) === 'marked'); const all = !!t || !!state;

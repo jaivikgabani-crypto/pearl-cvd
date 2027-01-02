@@ -23,4 +23,9 @@ describe('offline PIN check', () => {
   it('person without a PIN must set one first', async () => {
     expect(await checkPinOffline('p2', '1234', null)).toMatchObject({ error: 'NO_PIN' });
   });
+  it('honours the server lock heard at the last bootstrap, even with the right PIN', async () => {
+    const until = new Date(1_000_000 + 60_000).toISOString();
+    expect(await checkPinOffline('p3', '4321', PG_HASH, 1_000_000, until)).toMatchObject({ ok: false, error: 'LOCKED' });
+    expect(await checkPinOffline('p3', '4321', PG_HASH, 1_000_000 + 61_000, until)).toEqual({ ok: true });
+  });
 });

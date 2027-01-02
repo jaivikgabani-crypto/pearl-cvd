@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Qr, { LABEL_QUIET_MM } from '@/components/Qr';
+import FitColumn from '@/components/labels/FitColumn';
+import { labelInfo } from '@/lib/holdTags';
 import { dimsText, type LabelItem, qrPayload, readLabels } from '@/lib/labels';
 import { supabase } from '@/lib/supabase';
 import { packetTag } from '@/lib/packets';
@@ -16,18 +18,29 @@ export default function Labels() {
   const [msg, setMsg] = useState(''); const name = usePeNames(items.map((i) => i.no));   // the Pearl Exim codes (owner 23-12-2026)
   const [named, setNamed] = useState(false);   // Print waits for them (4 s at most, at once offline)
   const ran = useRans(items.map((i) => i.no));
+  // OK / REJECT of every queued label is asked first (PR 5B): no answer = an explicit failure and no Print, never a label without its word
+  const [queued, setQueued] = useState<LabelItem[] | null>(null); const [check, setCheck] = useState<'wait' | 'ok' | 'failed'>('wait'); const [again, setAgain] = useState(0);
+  const [missing, setMissing] = useState<string[]>([]);
+  const [unfit, setUnfit] = useState<number[]>([]);
+  const fitted = (i: number) => (ok: boolean) => setUnfit((u) => (ok === !u.includes(i) ? u : ok ? u.filter((x) => x !== i) : [...u, i]));
+  useEffect(() => {
+    if (!queued) return; let live = true;
+    const keys = [...new Set(queued.flatMap((i) => [i.no, i.barcode ?? ''].filter(Boolean)))];
+    labelInfo(keys).then(({ info, held }) => {
+      if (!live) return;
+      setItems(queued.map((i) => { const x = info[i.no] ?? (i.barcode ? info[i.barcode] : undefined); const tag = x?.hold ?? held[i.no] ?? i.tag;
+        return { ...i, machine: i.machine ?? x?.machine, run: i.run ?? x?.run, tag }; }));
+      setCheck('ok');
+    }, () => { if (live) setCheck('failed'); });
+    return () => { live = false; };
+  }, [queued, again]);
   useEffect(() => {
     // machine number on every label, block / seed / chocolate, as a badge by the number (owner 09-12-2026)
     const put = (list: LabelItem[]) => {
       setItems(list);
-      const keys = [...new Set(list.flatMap((i) => [i.no, i.barcode ?? ''].filter(Boolean)))];
-      if (!keys.length) return;
-      // the machine and OK / REJECT of a held piece (0164): Print waits for them too, a REJECT must not print without its word
-      const more = supabase().rpc('piece_label_info', { p_keys: keys }).then(({ data }) => {
-        const info = (data ?? {}) as Record<string, { machine: string | null; run: string | null; hold?: string | null }>;
-        setItems(list.map((i) => { const x = info[i.no] ?? (i.barcode ? info[i.barcode] : undefined); return x ? { ...i, machine: i.machine ?? x.machine, run: i.run ?? x.run, tag: x.hold ?? i.tag } : i; }));
-      });
-      void Promise.race([Promise.all([loadPeNames(list.map((i) => i.no)), more]), new Promise((r) => setTimeout(r, 4000))]).finally(() => setNamed(true));
+      if (!list.length) return;
+      setQueued(list);
+      void Promise.race([loadPeNames(list.map((i) => i.no)), new Promise((r) => setTimeout(r, 4000))]).finally(() => setNamed(true));
     };
     // /labels?pkt=<packet id> prints the label of every block in that packet, each with the packet number (owner 15-12-2026)
     const pk = new URLSearchParams(location.search).get('pkt');
@@ -64,7 +77,7 @@ export default function Labels() {
         const fill = (no: string, base?: LabelItem): LabelItem[] => { const c = by.get(no); if (!c) return base ? [base] : []; const w = c.weight ?? c.current_weight;
           return [{ ...base, no, barcode: c.barcode, code: c.short_code, weight: w, pcs: c.total_pieces, color: (c.color as unknown as { code: string } | null)?.code ?? null,
             run: (c.cycle as unknown as { run_no: string | null } | null)?.run_no ?? null, line2: w != null ? `${Number(w)} ct` : '', length: c.length, width: c.width, height: c.height }]; };
-        if (want.length) { put(want.flatMap((no) => fill(no))); const miss = want.filter((no) => !by.has(no)); setMsg(miss.length ? `Not found: ${miss.join(', ')}` : ''); }
+        if (want.length) { put(want.flatMap((no) => fill(no))); setMissing(want.filter((no) => !by.has(no))); setMsg(''); }
         else put(given.flatMap((i) => (/^CH_\d+$/.test(i.no) ? fill(i.no, i) : [i])));
       });
   }, []);
@@ -87,18 +100,25 @@ export default function Labels() {
         <select className="h-12 rounded-xl border border-slate-300 px-3" value={size} onChange={(e) => setSize(e.target.value as Size)} aria-label="Label size">
           <option value="brother">Brother 62 × 28.9 mm</option><option value="thermal">Thermal 50 × 30 mm</option><option value="a4">A4 sheet, 3 across</option></select>
         <span className="hidden text-xs text-slate-500 sm:inline">Print dialog: paper {size === 'brother' ? '62 × 28.9' : '50 × 30'} mm · margins None · scale 100%</span>
-        <button onClick={() => void printDoc(size === 'brother' ? { name: `Labels ${items.length}`, w: 62, h: 28.9, pages: '.label' } : size === 'thermal' ? { name: `Labels ${items.length}`, w: 50, h: 30, pages: '.label' } : { name: `Labels ${items.length}`, w: 210, h: 297, margin: 8, pages: '.sheet' })} disabled={!items.length || !named} className="h-12 rounded-xl btn-liquid px-5 font-semibold disabled:opacity-40">Print</button>
+        <button onClick={() => void printDoc(size === 'brother' ? { name: `Labels ${items.length}`, w: 62, h: 28.9, pages: '.label:not(.no-print)' } : size === 'thermal' ? { name: `Labels ${items.length}`, w: 50, h: 30, pages: '.label:not(.no-print)' } : { name: `Labels ${items.length}`, w: 210, h: 297, margin: 8, pages: '.sheet' })} disabled={!items.length || !named || check !== 'ok' || unfit.length >= items.length} className="h-12 rounded-xl btn-liquid px-5 font-semibold disabled:opacity-40">Print</button>
       </div>
       {msg && <p className="no-print mb-3 text-sm text-amber-800" role="status">{msg}</p>}
+      {missing.length > 0 && <p role="alert" className="no-print mb-3 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">Not found, so not printed: {missing.join(', ')}</p>}
+      {check === 'failed' && <div role="alert" className="no-print mb-3 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">
+        <p>OK / REJECT could not be checked, so nothing is printed. Check the internet.</p>
+        <button type="button" onClick={() => { setCheck('wait'); setAgain((n) => n + 1); }} className="mt-2 min-h-11 rounded-xl border border-red-300 px-4 font-semibold">Try again</button></div>}
+      {check === 'wait' && items.length > 0 && <p className="no-print mb-3 text-sm text-slate-600" role="status">Checking OK / REJECT…</p>}
+      {unfit.length > 0 && <p role="alert" className="no-print mb-3 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">Too much to fit on the label, not printed: {unfit.map((i) => items[i] && name(items[i].no).code).join(', ')}</p>}
       {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}
       <div className="sheet grid grid-cols-2 gap-3 sm:grid-cols-3">
         {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet || it.tag); const bro = size === 'brother'; const pe = name(it.no, { machine: it.machine, run: it.run, size: it.length }); const long = pe.code.length > 14; const two = pairLines(pe.code); const r = ran({ no: it.no, machine: it.machine, run: it.run }); const loose = !r && !(it.run || it.machine); const cycle = r?.cycle && !/\bC\d/.test(pe.code) ? r.cycle : null; const words = two ? [`${/^[A-Z]+ · /.exec(pe.code)?.[0] ?? ''}${two.machines}`, two.run] : pe.code.split(' · '); return (
-          <div key={i} className={`label flex ${bro ? 'h-[28.9mm] w-[62mm] gap-[2mm] px-[2mm]' : 'h-[30mm] w-[50mm] gap-[1.5mm] px-[1.5mm]'} items-center overflow-hidden rounded border border-slate-300 bg-white`}>
+          <div key={i} data-unfit={unfit.includes(i) || undefined} className={`label flex ${unfit.includes(i) ? 'no-print ring-2 ring-red-600' : ''} ${bro ? 'h-[28.9mm] w-[62mm] gap-[2mm] px-[2mm]' : 'h-[30mm] w-[50mm] gap-[1.5mm] px-[1.5mm]'} items-center overflow-hidden rounded border border-slate-300 bg-white`}>
             <Qr value={qrPayload(it)} mm={bro ? 24 : 26} quiet={LABEL_QUIET_MM} />
-            <div className="min-w-0 flex-1 leading-tight">
+            <FitColumn onFit={fitted(i)}>
               <div className={`${t ? 'mb-[0.5mm]' : 'mb-[1.2mm]'} flex items-center gap-[0.8mm]`}>
                 <img src="/logo-mark-print.svg" alt="" width={673} height={867} className={`${t ? 'h-[3.4mm]' : 'h-[4.5mm]'} w-auto`} />
                 <span className="text-[6.5pt] font-bold leading-none tracking-[0.06em]">PEARL EXIM</span>
+                {it.tag && <span data-tag className="ink ml-auto rounded-[0.6mm] bg-black px-[0.8mm] py-[0.3mm] text-[8pt] font-black leading-none text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">{it.tag}</span>}
               </div>
               {/* the code leads; the DB number it is saved under (and that the QR holds) stays small under it */}
               <div className={`${pe.code.length > 24 ? 'text-[7pt]' : long ? (bro ? 'text-[10pt]' : 'text-[8pt]') : !bro ? 'text-[10pt]' : t ? 'text-[11pt]' : 'text-[12pt]'} font-black leading-[1.05] [overflow-wrap:anywhere] [text-wrap:balance]`} aria-label="Code">{pe.serial ? words.map((x, k) => <span key={k} className={two ? 'block' : ''}>{k > 0 && ' '}<span className={bro ? 'whitespace-nowrap' : ''}>{x}{!two && k < words.length - 1 && ' ·'}</span></span>) : it.code ?? pe.code}</div>
@@ -106,13 +126,13 @@ export default function Labels() {
               {(pe.serial || loose) && <div className="mt-[0.3mm] text-[7pt] font-bold leading-none" aria-label="Number">{loose && 'Loose stock · '}{it.code && /^[SB]\d/.test(it.code) ? it.code : pe.serial ?? it.no}{cycle != null && ` · C${cycle}`}</div>}
               <div className={`${t ? 'mt-[0.4mm] text-[9.5pt] leading-none' : 'mt-[1mm] text-[10pt]'} font-bold`}>{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
               {(() => { // chocolate: pieces and colour (not white) on the label (owner 09-12-2026), then the height
-                const extra = [[it.packet, it.tag].filter(Boolean).join(' · ') || null, it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];
+                const extra = [it.packet ?? null, it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];
                 // one name for the batch: machine · run, in one black block (owner 10-12-2026; was machine badge + run text, 09-12-2026)
                 // only when the code does not say it already (a purchased seed that has grown)
                 const name = pe.serial && !/^S\d/.test(pe.code) ? '' : batchCode(originMachine(it.machine, it.run), it.run);
                 const dims = it.length == null && it.width == null ? (it.height != null ? `H ${Number(it.height).toFixed(2)} mm` : null) : dimsText(it) && `${dimsText(it)} mm`;
                 return <>{name && <div className="mt-[0.6mm] leading-none"><span aria-label={`Batch ${name}`} className="ink inline-block max-w-full rounded-[0.6mm] bg-black px-[0.8mm] py-[0.4mm] text-[8pt] font-black leading-[1.1] text-white [overflow-wrap:anywhere] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">{name.replace(/\//g, '/\u200b')}</span></div>}{extra.length > 0 && <div className="mt-[0.3mm] flex flex-wrap gap-x-[1.2mm] gap-y-[0.3mm] text-[8pt] font-bold leading-none">{extra.map((x) => <span key={x} className="whitespace-nowrap">{x}</span>)}</div>}{dims && <div className="mt-[0.3mm] text-[7pt]">{dims}</div>}</>; })()}
-            </div>
+            </FitColumn>
           </div>); })}
       </div>
     </main>

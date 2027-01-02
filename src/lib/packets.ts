@@ -126,6 +126,13 @@ export function issueLabels(src: Record<string, { box: PBox; ids: string[] }>, c
   }
   return { splits, labels };
 }
+/** a label that holds exactly the pieces of one job carries the ct weighed at issue, not a share or a sum of the record */
+export function weighedLabels<T extends PktLabel & { part: string }>(labels: T[], jobNos: (string | null)[], ct: number | null): T[] {
+  const job = new Set(jobNos);
+  return labels.map((l) => (ct !== null && l.part !== 'kept' && l.nos?.length === job.size && l.nos.every((n) => job.has(n)) ? { ...l, ct, about: false } : l));
+}
+/** what to say when a packet's split was refused after the issue was saved */
+export const splitWarning = (nos: (string | undefined)[]) => (nos.length ? `Issued, but the split of ${nos.filter(Boolean).join(', ')} was not saved: the packet keeps its old letter. Open the packet before printing its label.` : null);
 export const PKT_PRINT_KEY = 'pearl-pktlabels';
 /** hand the labels to /pktlabel (same tab) */
 export const openLabels = (labels: PktLabel[], go: (href: string) => void) => { try { sessionStorage.setItem(PKT_PRINT_KEY, JSON.stringify(labels)); } catch { /* private mode */ } go('/pktlabel'); };

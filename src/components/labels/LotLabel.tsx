@@ -44,7 +44,7 @@ export function LotLabel({ kind, qr, caption, run, own, stats, spec, lead, plan,
         <div className="flex w-[14.6mm] shrink-0 flex-col items-center"><Qr value={qr} mm={seeds ? 14.8 : 15.4} quiet={LABEL_QUIET_MM} className="-mt-[0.7mm]" /><Fit text={pair ? pair.run.replace(/ · /g, ' ') : caption} max={4.6} min={3.4} className="text-center font-bold" /></div>
         <div className={`flex min-w-0 flex-1 flex-col ${plan || remark || reason ? 'justify-between' : `justify-center ${pair ? 'gap-[1.3mm]' : 'gap-[2.2mm]'}`} ${plan ? 'pt-[0.2mm]' : 'py-[0.5mm]'}`}>
           {pair && <Fit text={pair.run} max={plan ? 8.6 : 10} min={6} className="font-black" />}
-          <Fit text={stats.map((x) => `${x.value} ${x.unit}`).join('   ')} max={plan ? (pair ? 9.6 : 12) : pair ? 11.5 : 13} min={7} className="font-black">{stats.map((x, i) => <span key={i} className={i ? 'ml-[0.85em]' : ''}>{x.value}<span style={{ fontSize: '0.55em' }} className="font-bold"> {x.unit}</span></span>)}</Fit>
+          <Fit text={stats.map((x) => `${x.value} ${x.unit}`).join('   ')} floor={3} max={plan ? (pair ? 9.6 : 12) : pair ? 11.5 : 13} min={7} className="font-black">{stats.map((x, i) => <span key={i} className={i ? 'ml-[0.85em]' : ''}>{x.value}<span style={{ fontSize: '0.55em' }} className="font-bold"> {x.unit}</span></span>)}</Fit>
           {!held && spec_}
           {plan && <div className={`flex items-center justify-between ${plan.map((p) => p.word).join('').length > 16 ? 'text-[6pt]' : 'text-[6.8pt]'}`} aria-label="Laser plan">{plan.map((p) => <Tick key={p.word} {...p} />)}</div>}
           {reason && <Fit text={reason} max={5.8} min={4.6} className="font-bold">{reason}</Fit>}

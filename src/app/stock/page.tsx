@@ -1,5 +1,6 @@
 'use client';
-import { PeCode } from '@/components/PeCode';
+import StockSearch from '@/components/StockSearch';
+import { hintOf, PieceList, type PieceType, type Row, type Ticked } from '@/components/StockRows';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -7,8 +8,6 @@ import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
-import RevealText from '@/components/RevealText';
-import { PktPill } from '@/components/KindPill';
 import PacketStock from '@/components/PacketStock';
 import StockZones, { useZones } from '@/components/StockZones';
 import { FixPieces } from '@/components/AdminFix';
@@ -17,65 +16,19 @@ import StockChecks from '@/components/StockChecks';
 import { useReload } from '@/lib/answer';
 import { isPlainAdmin } from '@/lib/sop';
 import { listOf, molyCount, tabCount, tileOf, type Tower, viewCount, VIEWS } from '@/lib/stockTower';
-import { PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/components/Thumb';
-import { Button, Page, Pill, SeedBadge, Tabs } from '@/components/ui';
+import { useListView } from '@/components/Thumb';
+import { Button, Page, Tabs } from '@/components/ui';
 import { useSeedState } from '@/lib/seedState';
 import { keep, kept, useKept } from '@/lib/keep';
 import { type Box, inPkt, isPkt } from '@/lib/boxView';
 import { useBoxBoard } from '@/lib/packets';
-import { holdPlace } from '@/lib/hold';
 import { useSession } from '@/lib/session';
 import { isOwner, mayBoxes } from '@/lib/desk';
 import { lotCode } from '@/lib/pieceSearch';
 import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
-import { sawRow } from '@/lib/pieceSeen';
 import { supabase } from '@/lib/supabase';
-import { splitShortcut } from '@/lib/peCode';
 
 type Tab = 'packets' | 'seed' | 'block' | 'chocolate' | 'moly' | 'purchases';
-interface Row { id: string; no: string; barcode?: string | null; status: string; weight?: number; length?: number; width?: number; height?: number; band?: string; color?: string; stress?: string; batch?: string; type?: string; pieces?: number;
-  lot?: string | null; grade?: string | null; party?: string | null; bought?: string | null; since?: string | null; from_seed?: string | null; grown?: number; first_weight?: number | null;
-  last?: { type: string; at: string } | null; where?: Where | null; machine?: string | null; run?: string | null }
-/** where a piece is right now and with whom (owner 10-12-2026): open laser / polish job, owner issue, or the batch and machine */
-/** 0165: k 'hold' = in the hold box; job = its batch, who = the machine, the reason in its own field */
-interface Where { k: 'laser' | 'polish' | 'issued' | 'batch' | 'hold'; job?: string | null; who?: string | null; at?: string | null; reason?: string | null; decision?: string | null }
-function whereText(w: Where): string {
-  if (w.k === 'hold') return `On hold · ${holdPlace(w)}`;
-  const head = w.k === 'laser' ? 'At laser' : w.k === 'polish' ? 'At polish' : w.k === 'issued' ? 'Issued' : w.who ? `In ${w.who}` : 'In batch';
-  const rest = w.k === 'batch' ? [w.job, !w.who && 'waiting'] : [w.who && (w.k === 'issued' ? `to ${w.who}` : w.who), w.job];
-  return [head, ...rest].filter(Boolean).join(' · ');
-}
-const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : String(Number(Number(v).toFixed(d))));
-
-/** what the row itself knows of its name, until piece_codes answers */
-const hintOf = (r: Row) => ({ machine: r.machine, run: r.run, size: Math.max(Number(r.length) || 0, Number(r.width) || 0) || null });
-/** One stock line, kept simple (owner 10-12-2026: "simple, easily understandable, good looking"): batch name (machine · run),
- *  code and carat on the first line; height, pieces and size as plain text on the second; where it is only when not in stock. */
-function PieceRow({ r, tab, seed, pkt }: { r: Row; tab: 'seed' | 'block' | 'chocolate'; seed?: boolean; /** the packet it lies in */ pkt?: string }) {
-  const code = shortCode(tab, r.barcode, r.no);
-  const away = r.where ? whereText(r.where) : r.status !== 'available' ? r.status.replace(/_/g, ' ') : null;
-  // owner 19-12-2026: line 2 leads with the specs (ct · H mm · L × W · colour); the long code (SHEET17-PE18-4) comes last, so it never hides them
-  const specs = <><span><b className="tabular-nums text-slate-900">{num(r.weight)}</b> ct</span>
-    <span>H <b className="tabular-nums text-slate-900">{num(r.height)}</b> mm</span>
-    <span className="tabular-nums">{num(r.length)} × {num(r.width)} mm</span>
-    {r.color && <span>{r.color}</span>}
-    {tab === 'chocolate' && r.pieces != null && <span><b className="tabular-nums text-slate-900">{r.pieces}</b> pcs</span>}</>;
-  return (
-    <span className="block min-w-0">
-      {/* the badges go under the code when there is no room beside it, so the code never breaks up (24-12-2026) */}
-      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="flex min-w-[11.5rem] flex-1"><PeCode no={r.no} hint={hintOf(r)} now /></span>
-        {r.where?.k === 'hold' ? <span className="shrink-0"><Pill tone="amber">{away}</Pill></span> : away && <span className="shrink-0 text-xs font-medium text-slate-900">{away}</span>}
-        {pkt && <PktPill no={pkt} />}
-        {seed != null && <span className="shrink-0"><SeedBadge attached={seed} /></span>}
-      </span>
-      <span className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-sm text-slate-600">
-        {specs}
-        {r.where?.k === 'hold' && r.where.reason && <span className="font-medium text-amber-900">{r.where.reason}</span>}
-        {code !== r.no && !/^(CH_|[BS])\d/.test(r.no) && <span className="min-w-0 max-w-full"><RevealText className="text-xs text-slate-500">{r.no}</RevealText></span>}
-      </span>
-    </span>);
-}
 interface Summary { seeds_by_band: { band: string; pcs: number; weight: number }[]; molies_by_type: { type: string; available: number; in_use: number; scrapped: number }[];
   totals: Record<string, Record<string, number> | null> }
 const STATUSES: Record<Exclude<Tab, 'purchases' | 'packets'>, string[]> = { seed: ['available', 'in_batch', 'on_hold', 'at_laser', 'at_polish', 'finished', 'issued', 'consumed', 'scrapped', 'all'],
@@ -107,9 +60,9 @@ export default function Stock() {
   // owner 02-12-2026: pick a measure first (carat, length, …), then a from–to slider appears for just that one
   const [measures, setMeasures] = useState<string[]>([]); const [ranges, setRanges] = useState<Record<string, (number | null)[] | null>>({});
   const [colors, setColors] = useState<{ id: string; code: string }[]>([]);
-  const [bands, setBands] = useState<{ id: string; label: string }[]>([]); const loose = (tab === 'seed' || tab === 'block') && mode === 'loose' && !q.trim(); const listKey = JSON.stringify([tab, q.trim(), status, band, f, loose]);
+  const [bands, setBands] = useState<{ id: string; label: string }[]>([]); const loose = (tab === 'seed' || tab === 'block') && mode === 'loose'; const listKey = JSON.stringify([tab, status, band, f, loose]);
   // owner 14-12-2026: coming Back from a piece the list must be there at once, as it was (no empty list, no reload flash)
-  const plain = !q.trim() && status === 'available' && !band && !Object.values(f).some(Boolean);
+  const searching = !!q.trim(); const plain = status === 'available' && !band && !Object.values(f).some(Boolean);
   const start = () => memo.get(memoKey(listKey, loose ? 0 : kept('stock.page', 0))) ?? (online && plain && !kept('stock.page', 0) ? memGet<{ rows: unknown[]; total: number }>(`stock_first:${tab}`) : undefined);   // the plain first list also from the phone (owner 23-12-2026)
   const [rows, setRows] = useState<Row[]>(() => (start()?.rows ?? []) as Row[]);
   // seed badge on block / chocolate cards (owner 19-12-2026, PR #3): chocolates carry their seeds; blocks from the server
@@ -119,11 +72,10 @@ export default function Stock() {
   const seedOf = (r: Row): boolean | undefined => (tab === 'chocolate' ? true : tab === 'block' ? seeds.get(r.id) : undefined);
   const [total, setTotal] = useState(() => start()?.total ?? 0);
   const [view, setView] = useListView('stock');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
-  const searching = !!q.trim();   // owner 19-12-2026: plain text list by default; photos only while searching
   // the custody zones on top, the data checks (0172) and the Admin corrections
   const admin = isPlainAdmin(person, boot); const [fixing, setFixing] = useState(false); const zones = useZones(online);
   const { data: tower, reload: reTower } = useReload<Tower>(online ? 'stock_tower' : null, () => supabase().rpc('stock_tower'));
-  const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(() => (masters.sum?.v as Summary) ?? memGet<Summary>('stock_sum') ?? null);
+  const [sel, setSel] = useState<Ticked>({}); const [sum, setSum] = useState<Summary | null>(() => (masters.sum?.v as Summary) ?? memGet<Summary>('stock_sum') ?? null);
   const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; party: { name: string } | null }[]>([]);
   // prices: Owner and Admin only, by their own call (0175: the data API gives them to nobody). Never kept on the phone
   const [prices, setPrices] = useState<Record<string, { total_value: number | null }>>({}); const mayPrice = owner || admin;
@@ -149,7 +101,7 @@ export default function Stock() {
   // instead of showing "0 found" (owner 05-12-2026: stock sometimes showed 0 / nothing).
   const seq = useRef(0); const [err, setErr] = useState<string | null>(null); const [loading, setLoading] = useState(() => !memo.has(memoKey(listKey, loose ? 0 : page))); const [retry, setRetry] = useState(0);
   const load = useCallback(async () => {
-    if (!online || tab === 'moly' || tab === 'packets') return;   // they read their own list
+    if (!online || tab === 'moly' || tab === 'packets' || searching) return;   // they read their own list; a search reads every form (StockSearch)
     if (loose && page && memo.has(memoKey(listKey, 0))) return;   // the whole list is here already
     const my = ++seq.current; setLoading(true);
     if (tab === 'purchases') {
@@ -163,17 +115,8 @@ export default function Stock() {
     const num = (k: string) => (f[k] !== undefined && f[k] !== '' && !Number.isNaN(Number(f[k])) ? Number(f[k]) : null);
     const pf = { wmin: num('wmin'), wmax: num('wmax'), lmin: num('lmin'), lmax: num('lmax'), dmin: num('dmin'), dmax: num('dmax'), hmin: num('hmin'), hmax: num('hmax'),
       color: f.color || null, view: f.view || null };
-    // owner 10-12-2026 "after issuing C1074 I could not print it from Stock": a typed number is looked up in every status
-    // (an issued chocolate is "at laser", not "available"), and the label code C1074 means chocolate CH_1074
-    // prefix shortcuts (owner 19-12-2026, PR #3): "ch …" chocolates, "s10 / s20 / s08 / sr …" seeds; the prefix itself is not searched
-    const sc = splitShortcut(q); const want: Tab | null = sc.tag === 'ch' ? 'chocolate' : sc.tag === 'b' || sc.tag === 'fin' ? 'block' : sc.tag && /^s/.test(sc.tag) ? 'seed' : null;
-    if (want && want !== tab) { setTab(want); return; }
-    // a whole code (B · PE04-DEC01 · 07, S10-0123) goes to the server as it is (0158); "ch 1062", "s10 pe04" search the rest as before
-    const whole = /\bPE\d+\s*[-·/ ]\s*\S/i.test(sc.rest) || /^s\d{1,2}\s*-\s*\d{3,}$/i.test(q.trim());
-    const raw = want && !whole ? sc.rest : q.trim();
-    const qq = tab === 'chocolate' ? raw.replace(/^c(\d+)$/i, 'CH_$1') : raw;
-    const st = qq && status === 'available' ? 'all' : status;
-    const { data, error } = await supabase().rpc('stock_search_f', { p_type: tab, p_q: qq, p_status: st, p_band: band || null, p_f: pf, p_limit: loose ? PART : PAGE, p_offset: loose ? 0 : page * PAGE });
+    const st = status;
+    const { data, error } = await supabase().rpc('stock_search_f', { p_type: tab, p_q: '', p_status: st, p_band: band || null, p_f: pf, p_limit: loose ? PART : PAGE, p_offset: loose ? 0 : page * PAGE });
     // the parts after the first, two at a time
     const more: Row[] = []; let partErr = null; if (loose && !error) for (let at = PART, all = Math.min((data as { total: number }).total ?? 0, LOOSE_MAX); at < all && !partErr && my === seq.current; at += 2 * PART) {
       const got = await Promise.all([at, at + PART].filter((o) => o < all).map((o) => supabase().rpc('stock_search_f', { p_type: tab, p_q: '', p_status: st, p_band: band || null, p_f: pf, p_limit: PART, p_offset: o })));
@@ -196,7 +139,7 @@ export default function Stock() {
     if (JSON.stringify(withM) === JSON.stringify(memo.get(key)?.rows)) return;
     setRows(withM); memo.set(key, { rows: withM, total: d.total ?? 0 });
     if (plain && page === 0) { const first = { rows: withM, total: d.total ?? 0 }; memSet(`stock_first:${tab}`, first); kvSaveSoon({ [`stock_first:${tab}`]: first }); }
-  }, [tab, q, status, band, f, page, online, retry, loose]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, searching, status, band, f, page, online, retry, loose]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {   // a list seen before shows at once (no blank wait), the fresh answer replaces it
     const m = tab === 'purchases' || tab === 'packets' ? null : memo.get(memoKey(listKey, loose ? 0 : page));
     if (m) { setRows(m.rows as Row[]); setTotal(m.total); setLoading(false); return; }
@@ -204,25 +147,32 @@ export default function Stock() {
     let gone = false; const k = memoKey(listKey, page);
     void memLoad<{ rows: unknown[]; total: number }>(`stock_first:${tab}`).then((c) => { if (c && !gone && !memo.has(k)) { setRows(c.rows as Row[]); setTotal(c.total); } }).catch(() => {});
     return () => { gone = true; };
-  }, [tab, q, status, band, f, page, loose]);
+  }, [tab, status, band, f, page, loose]);
   useEffect(() => { const t = setTimeout(() => void load(), 250); return () => clearTimeout(t); }, [load]);
-  const lastList = useRef(JSON.stringify([tab, q, status, band, f, loose]));   // only when the list really changes: opening keeps the kept page
-  useEffect(() => { const k = JSON.stringify([tab, q, status, band, f, loose]); if (k === lastList.current) return; lastList.current = k; setPage(0); setSel({}); }, [tab, q, status, band, f, loose]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const lastList = useRef(listKey);   // only when the list really changes: opening keeps the kept page
+  useEffect(() => { if (listKey === lastList.current) return; lastList.current = listKey; setPage(0); setSel({}); }, [listKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const wasSearch = useRef(searching);   // ticks belong to what is on screen: going into a search, or back, starts none
+  useEffect(() => { if (wasSearch.current !== searching) { wasSearch.current = searching; setSel({}); } }, [searching]);
 
   if (!online && !rows.length && !purchases.length && !packets) return <p className="p-6">Stock needs internet.</p>;
-  const selList = Object.values(sel); const selCt = selList.reduce((n, r) => n + Number(r.weight ?? 0), 0); const view0 = f.view ?? ''; const ptab = tab === 'moly' || tab === 'purchases' || tab === 'packets' ? null : tab; const found = loose ? free.length : total; const nPkt = packets?.filter((p) => inPkt(p).length > 0).length;
+  const selList = Object.values(sel); const typeOf = (r: Row): PieceType => r.kind ?? (ptab as PieceType); const selTypes = [...new Set(Object.values(sel).map((r) => r.kind ?? tab))]; const oneType = selTypes.length === 1 ? (selTypes[0] as PieceType) : null; const selCt = selList.reduce((n, r) => n + Number(r.weight ?? 0), 0); const view0 = f.view ?? ''; const ptab = tab === 'moly' || tab === 'purchases' || tab === 'packets' ? null : tab; const found = loose ? free.length : total; const nPkt = packets?.filter((p) => inPkt(p).length > 0).length;
   // a tab shows how many it has of what is picked: a data check, the status filter, else what is in stock
   const tile = ptab ? tileOf(ptab, status, view0) : null; const quick = VIEWS.find(([v]) => v === view0)?.[0];
   const countIn = (k: 'seed' | 'block' | 'chocolate') => (!tower ? sum?.totals[TOTALS[k]]?.available ?? '' : quick ? viewCount(tower, quick, k) : tabCount(tower, tile ?? 'ok', k));
-  const show = (t: Tab, st: string, v: string) => { setMode(v ? 'all' : 'loose'); setTab(t); setRows([]); setTotal(0); setErr(null); setStatus(st); setBand(''); setF(v ? { view: v } : {}); setMeasures([]); if (t !== 'packets') setQ(''); };
+  const show = (t: Tab, st: string, v: string) => { setMode(v ? 'all' : 'loose'); setTab(t); setRows([]); setTotal(0); setErr(null); setStatus(st); setBand(''); setF(v ? { view: v } : {}); setMeasures([]); setQ(''); };
   const fixed = () => { void zones.reload(); setFixing(false); setSel({}); masters.sum = undefined; memo.clear(); rangesMemo.clear(); setRetry((n) => n + 1); void reTower(); };
-  const canBatch = (tab === 'seed' || tab === 'block') && !owner && can('floor.load_batch') && selList.every((r) => r.status === 'available');
+  const canBatch = (oneType === 'seed' || oneType === 'block') && !owner && can('floor.load_batch') && selList.every((r) => r.status === 'available');
   const canBuy = can('stock.purchase') && !owner;   // owner 19-12-2026: the owner only looks (no + Purchase)
   return (
     <Page title="Stock" sub="Seeds, blocks, chocolates and moly" wide
       action={canBuy ? <Button href="/purchase" ariaLabel="+ Purchase seeds / blocks / moly">+ Purchase</Button> : undefined}>
-      {!q.trim() && <StockZones data={zones.data} err={zones.err} running={tower ? `${tower.running}/${tower.machines} running` : null} boxes={board} mayOpenBoxes={mayBoxes(person, boot)} />}
-      {!q.trim() && <StockChecks data={tower} tab={ptab} view={view0} admin={admin || owner} onPick={show} />}
+      {/* ONE search for all of stock, above the tabs (owner 02-01-2027): typing looks in every form at once, clearing brings the tabs back */}
+      <div className="under-bar solid-bar sticky z-30 -mx-4 flex gap-2 px-4 py-2 lg:mx-0 lg:rounded-2xl lg:px-2">
+        <input type="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false} className={`${input} min-w-0 flex-1`} placeholder="Find: PKT, run, B / S / CH, box, LJ / PJ, moly" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') setQ(normalizeScan(q)); }} />
+      </div>
+      {!searching && <StockZones data={zones.data} err={zones.err} running={tower ? `${tower.running}/${tower.machines} running` : null} boxes={board} mayOpenBoxes={mayBoxes(person, boot)} />}
+      {!searching && <StockChecks data={tower} tab={ptab} view={view0} admin={admin || owner} onPick={show} />}
+      {searching ? <StockSearch q={q} online={online} packets={packets} boxes={board} admin={admin} mayOpenBoxes={mayBoxes(person, boot)} sel={sel} setSel={setSel} view={view} setView={setView} reload={retry} /> : <>
       <Tabs wrap value={tab} onChange={(t) => { if (t === 'packets') return show(t, 'available', ''); const l = t !== 'moly' && t !== 'purchases' && tile ? listOf(tile, t) : null; setTab(t); setRows([]); setTotal(0); setErr(null); setStatus(l?.status ?? (quick ? 'all' : 'available')); setBand(''); setF(l?.view ? { view: l.view } : quick ? { view: quick } : {}); setMeasures([]); }} items={[
         ['packets', nPkt == null ? 'Packets' : `Packets ${nPkt}`], ['seed', `Seeds ${countIn('seed')}`], ['block', `Blocks ${countIn('block')}`],
         ['chocolate', `Chocolates ${countIn('chocolate')}`], ['moly', sum?.totals.molies ? <span key="moly" title="free / all molies">Moly {molyCount(sum.totals.molies)}<span className="sr-only"> free of all</span></span> : 'Moly'], ['purchases', 'Purchases']]} />
@@ -256,11 +206,8 @@ export default function Stock() {
             ...(f.color ? [[`Colour: ${colors.find((c) => c.id === f.color)?.code ?? ''}`, () => setF((x) => ({ ...x, color: '' }))] as [string, () => void]] : []),
           ];
           return (<>
-            <div className="under-bar solid-bar sticky z-30 -mx-4 mb-2 flex gap-2 px-4 py-2 lg:mx-0 lg:rounded-2xl lg:px-2">
-              <input className={`${input} min-w-0 flex-1`} placeholder={tab === "packets" ? "PKT-21, code, machine or a piece inside" : tab === "moly" ? "No., size, machine or batch" : "No., carat or size (212.35, 4.6, 200-250)"} aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') setQ(normalizeScan(q)); }} />
-              {!plainSearch && <button onClick={() => setShowF((x) => !x)} aria-expanded={showF} className={`h-12 shrink-0 rounded-xl px-4 font-semibold ${showF || chips.length ? 'ui-picked' : 'border border-slate-300 bg-white'}`}>
-                Filters{chips.length ? ` (${chips.length})` : ''}</button>}
-            </div>
+            {!plainSearch && <div className="mb-2 flex justify-end"><button onClick={() => setShowF((x) => !x)} aria-expanded={showF} className={`h-11 shrink-0 rounded-xl px-4 font-semibold ${showF || chips.length ? 'ui-picked' : 'border border-slate-300 bg-white'}`}>
+              Filters{chips.length ? ` (${chips.length})` : ''}</button></div>}
             {!plainSearch && chips.length > 0 && <div className="mb-2 flex flex-wrap gap-1.5">{chips.map(([l, clear]) => (
               <button key={l} onClick={clear} className="h-9 rounded-full bg-slate-500/10 px-3 text-sm font-medium text-slate-900" aria-label={`Remove filter ${l}`}>{l} ✕</button>))}
               <button onClick={() => { setStatus('available'); setBand(''); setF({}); setMeasures([]); }} className="h-9 px-2 text-sm text-slate-500 underline">Clear all</button></div>}
@@ -279,51 +226,36 @@ export default function Stock() {
             </section>}
           </>);
         })()}
-        {tab === 'packets' ? <PacketStock packets={packets} q={q} elsewhere={(t) => { setTab(t); setRows([]); setTotal(0); setStatus('available'); setF({}); }} /> : tab === 'moly' ? <MolyRegister q={q} online={online} admin={admin} onChange={() => { masters.sum = undefined; setRetry((n) => n + 1); }} /> : <>
+        {tab === 'packets' ? <PacketStock packets={packets} q="" /> : tab === 'moly' ? <MolyRegister q="" online={online} admin={admin} onChange={() => { masters.sum = undefined; setRetry((n) => n + 1); }} /> : <>
         {(err || !online) && <div role="alert" className="mb-2 flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
           <span>{!online ? 'Offline: showing the last list.' : err}</span>
           {online && <button onClick={() => setRetry((x) => x + 1)} className="h-9 shrink-0 rounded-lg bg-amber-900 px-3 font-semibold text-white">Try again</button>}</div>}
-        {(tab === 'seed' || tab === 'block') && !searching && <div className="mb-3"><Tabs value={mode} onChange={setMode} items={[['loose', 'Loose · in no packet'], ['all', 'All']]} /></div>}
+        {(tab === 'seed' || tab === 'block') && <div className="mb-3"><Tabs value={mode} onChange={setMode} items={[['loose', 'Loose · in no packet'], ['all', 'All']]} /></div>}
         <div className="mb-2 flex items-center justify-between text-sm text-slate-600">
           <span aria-live="polite" className="flex items-center gap-2">
             {list.length > 0 && <input type="checkbox" className="h-6 w-6" aria-label="Select all shown" checked={list.every((r) => sel[r.id])}
-              onChange={(e) => setSel((s) => { const n = { ...s }; for (const r of list) { if (e.target.checked) n[r.id] = r; else delete n[r.id]; } return n; })} />}
+              onChange={(e) => setSel((s) => { const n = { ...s }; for (const r of list) { if (e.target.checked) n[r.id] = { ...r, kind: tab as PieceType }; else delete n[r.id]; } return n; })} />}
             {loading && (!rows.length || loose) ? 'Loading…' : loose && !packets ? 'Checking the packets…' : loose ? <span>{free.length} loose{packets && rows.length > free.length ? ` · ${rows.length - free.length} in packets` : ''}{total > rows.length && online ? ` · newest ${rows.length} of ${total} looked at` : ''}</span> : `${total} found`}</span>
-          {searching && <ViewToggle value={view} onChange={setView} />}
         </div>
-        {searching && view === 'photos' ? <PhotoGrid
-          extra={!list.length && !loading && !err && <li className="col-span-2 p-3 text-slate-500">Nothing found.</li>}
-          /* Photos view (owner 16-12-2026; 19-12-2026 only while searching): the photo, batch name, ct · H · L × W · colour, status + code */
-          cards={list.map((r) => { const t = tab as 'seed' | 'block' | 'chocolate'; const code = shortCode(t, r.barcode, r.no) ?? r.no;
-            const away = r.where ? whereText(r.where) : r.status !== 'available' ? r.status.replace(/_/g, ' ') : null;
-            return <PhotoCard key={r.id} kind={t} id={r.id} href={`/piece?q=${encodeURIComponent(r.no)}`} label={code}
-              title={<PeCode no={r.no} hint={hintOf(r)} now />}
-              line={<><b className="text-slate-900">{num(r.weight)}</b> ct · H {num(r.height)} mm · {num(r.length)} × {num(r.width)}{r.color ? ` · ${r.color}` : ''}</>}
-              pill={<>{away ? <Pill tone={r.where?.k === 'hold' ? 'amber' : 'blue'}>{away}</Pill> : <Pill tone="green">in stock</Pill>}{pktOf.has(r.id) && <PktPill no={pktOf.get(r.id)!} />}{seedOf(r) != null && <SeedBadge attached={seedOf(r)!} />}</>} />; })} /> : <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
-          {list.map((r) => (
-            <li key={r.id} className="cv-row flex items-center gap-3 p-2 pl-3">
-              <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}
-                onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[r.id] = r; else delete n[r.id]; return n; })} />
-              <Link href={`/piece?q=${encodeURIComponent(r.no)}`} onClick={() => sawRow({ ...r, type: tab as 'seed' | 'block' | 'chocolate', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no) })} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} seed={seedOf(r)} pkt={pktOf.get(r.id)} /></Link>
-            </li>))}
-          {!list.length && !loading && !err && <li className="p-3 text-slate-500">{loose && rows.length ? 'Nothing loose: every piece here is in a packet.' : 'Nothing found.'}</li>}
-        </ul>}
+        <PieceList list={list} type={tab as PieceType} sel={sel} setSel={setSel} seedOf={seedOf} pktOf={pktOf}
+          empty={!list.length && !loading && !err ? (loose && rows.length ? 'Nothing loose: every piece here is in a packet.' : 'Nothing found.') : null} />
         {found > PAGE && <div className="mt-3 flex justify-between">
           <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="h-11 rounded-xl border border-slate-300 bg-white px-4 disabled:opacity-40">← Prev</button>
           <span className="self-center text-sm">Page {page + 1} / {Math.ceil(found / PAGE)}</span>
           <button disabled={(page + 1) * PAGE >= found} onClick={() => setPage((p) => p + 1)} className="h-11 rounded-xl border border-slate-300 bg-white px-4 disabled:opacity-40">Next →</button></div>}
+      </>}</>)}
+      </div>
+      </>}
         {/* what can be done with the ticked pieces, always in reach (owner 24-12-2026) */}
         {selList.length > 0 && <div role="group" aria-label="Ticked pieces" className="kb-unstick solid-bar sticky bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20 mt-3 space-y-2 rounded-2xl bg-white p-3 shadow-lg ring-1 ring-slate-900/10 lg:bottom-4">
           <div className="flex items-center justify-between gap-2"><p aria-live="polite" className="text-sm text-slate-700"><b className="text-base tabular-nums text-slate-900">{selList.length}</b> selected · <b className="tabular-nums text-slate-900">{selCt.toFixed(2)}</b> ct</p>
             <button type="button" onClick={() => setSel({})} className="press min-h-11 px-2 text-sm font-semibold text-slate-600 underline">Clear</button></div>
           <div className="flex flex-wrap gap-2">
             {canBatch && <button type="button" onClick={() => { keep('batch.pick', selList.map((r) => r.id)); router.push('/batches?make=1&pick=selected'); }} className="press min-h-12 flex-1 rounded-xl btn-liquid px-3 text-sm font-semibold">Make a batch</button>}
-            <button type="button" onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no), weight: r.weight, pcs: tab === 'chocolate' ? r.pieces ?? null : null, color: r.color ?? null, length: r.length, width: r.width, height: r.height })), router)} className="press min-h-12 flex-1 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">Print labels</button>
-            {admin && <button type="button" onClick={() => setFixing(true)} className="press min-h-12 flex-1 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">Correct</button>}</div>
+            <button type="button" onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(typeOf(r), r.barcode, r.no), weight: r.weight, pcs: typeOf(r) === 'chocolate' ? r.pieces ?? null : null, color: r.color ?? null, length: r.length, width: r.width, height: r.height })), router)} className="press min-h-12 flex-1 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">Print labels</button>
+            {admin && oneType && <button type="button" onClick={() => setFixing(true)} className="press min-h-12 flex-1 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">Correct</button>}</div>
         </div>}
-      </>}</>)}
-      </div>
-      {fixing && ptab && selList.length > 0 && <FixPieces type={ptab} rows={selList} hint={(r) => hintOf(r as Row)} close={() => setFixing(false)} done={fixed} />}
+      {fixing && oneType && selList.length > 0 && <FixPieces type={oneType} rows={selList} hint={(r) => hintOf(r as Row)} close={() => setFixing(false)} done={fixed} />}
     </Page>
   );
 }

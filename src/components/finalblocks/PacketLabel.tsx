@@ -7,21 +7,38 @@ import { DEFAULT_TITLE, labelLine } from '@/lib/finalBlocks';
 
 export const LABEL_MM = { w: 62, h: 28.9 };
 const PT = 96 / 72;
-/** text as large as fits its box: one line from `max` down to `min` pt, then (lines 2, 3) wrapped and smaller, down to `floor` pt, until it fits; what still does not fit ends in "…" */
+/** text as large as fits its box: one line from `max` down to `min` pt, then (lines 2, 3) wrapped and smaller, down to `floor` pt, until it fits.
+ *  One line past `min` keeps shrinking to `floor`. What still does not fit ends in "…": never a letter cut in half by the edge (PR 5B) */
 export function Fit({ children, text, max, min, lines = 1, floor = 4, maxMm, className = '' }: { children?: ReactNode; text: string; max: number; min: number; lines?: 1 | 2 | 3; floor?: number; maxMm?: number; className?: string }) {
-  const ref = useRef<HTMLDivElement>(null); const full = useRef<{ text: string; end: string } | null>(null);
+  const ref = useRef<HTMLDivElement>(null); const cut = useRef<{ node: Text; was: string; now: string }[]>([]);
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
     const fit = () => {
       const room = el.clientWidth; if (!room) return;
+      for (const c of cut.current) if (c.node.data === c.now) c.node.data = c.was;   // a node React has since rewritten is left as it is
+      cut.current = []; delete el.dataset.cut;
       const set = (pt: number, wrap: boolean) => { el.style.fontSize = `${pt}pt`; el.style.whiteSpace = wrap ? 'normal' : 'nowrap'; };
-      const end = el.lastChild; const words = end instanceof Text ? (full.current?.text === text ? full.current.end : end.data) : ''; if (end instanceof Text) { full.current = { text, end: words }; end.data = words; }
       set(max, false); const one = Math.floor(Math.min(max, max * (room / el.scrollWidth)) * 10) / 10;
-      if (one >= min || lines === 1) { set(one, false); return; }
       const tall = (maxMm ?? 99) * (96 / 25.4);
-      for (let pt = lines === 3 ? min + 2 : min; pt >= floor; pt -= 0.25) { set(pt, true); if (el.scrollWidth <= room && el.scrollHeight <= Math.min(tall, pt * PT * 1.05 * lines + 1)) return; }
-      // too long at the smallest size: fewer words and "…", as real letters (a line-clamp's dots are missing in the iPhone PDF, and half a remark must show that it is one)
-      if (lines === 2 && end instanceof Text) for (let n = words.length - 1; n > 0 && el.scrollHeight > Math.min(tall, floor * PT * 1.05 * lines + 1); n--) end.data = `${words.slice(0, n).trimEnd()}…`;
+      let fits: () => boolean;
+      if (one >= min || lines === 1) {
+        fits = () => el.scrollWidth <= room;
+        for (let pt = Math.max(one, floor); pt >= floor - 0.001; pt -= 0.1) { set(pt, false); if (fits()) return; }
+        set(floor, false);
+      } else {
+        const ok = (pt: number) => el.scrollWidth <= room && el.scrollHeight <= Math.min(tall, pt * PT * 1.05 * lines + 1);
+        for (let pt = lines === 3 ? min + 2 : min; pt >= floor; pt -= 0.25) { set(pt, true); if (ok(pt)) return; }
+        set(floor, true); fits = () => ok(floor);
+      }
+      // too long at the smallest size: fewer letters and "…", as real letters (a CSS ellipsis or line-clamp is missing in the iPhone PDF)
+      const nodes: Text[] = []; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (w.nextNode()) nodes.push(w.currentNode as Text);
+      for (let k = nodes.length - 1; k >= 0 && !fits(); k--) {
+        const node = nodes[k], was = node.data;
+        for (let n = was.length - 1; n >= 0; n--) { node.data = `${was.slice(0, n).trimEnd()}…`; if (fits()) break; }
+        if (!fits()) node.data = '';   // not even "…" fits: this part goes and the one before it ends in "…"
+        cut.current.push({ node, was, now: node.data }); el.dataset.cut = '';
+      }
     };
     fit(); void document.fonts?.ready.then(fit);
   }, [text, max, min, lines, floor, maxMm]);

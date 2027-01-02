@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { Spinner } from '@/components/ui';
 import { type CropCell, cellsInCycle, cropName, cropRows, cropTakenAt, type CycleTimes, parseRows, photoCycle, rowsKnown } from '@/lib/blockCrops';
 import { batchName } from '@/lib/batchName';
-import { cropBlock, encodeCrop, findBlocks, findPixels, freeCanvas, openPhoto, turnPhoto } from '@/lib/blockImage';
+import { cropBlock, encodeCrop, findBlocks, findPixels, freeCanvas, NO_MEMORY, openPhoto, turnPhoto } from '@/lib/blockImage';
 import { type CropBatch, type CropItem, cropCells, saveCropItems } from '@/lib/cropSave';
 import Num from '@/components/Num';
 import { usePinGate } from '@/components/SignOff';
@@ -22,6 +22,8 @@ import { announce } from '@/lib/saved';
 import { useSession } from '@/lib/session';
 import { forgetThumbs, photoCaption } from '@/lib/thumbs';
 
+/** memory errors as the browsers word them; anything else keeps its own message */
+const plain = (e: unknown) => { const m = (e as Error)?.message ?? ''; return (e as Error)?.name === 'RangeError' || /memory|allocation|getImageData|canvas/i.test(m) ? NO_MEMORY : m || NO_MEMORY; };
 type Block = { q: Pt[]; c: Cut[]; conf: number; touched?: boolean };
 const WEAK = 0.55; const LINE = '#4ade80', WARN = '#fbbf24', SEL = '#38bdf8';
 const toBlocks = (f: Found, k: number): Block[] => f.quads.map((q, i) => ({ q: q.map(([x, y]): Pt => [x / k, y / k]), c: [...f.cuts[i]], conf: f.conf[i] }));
@@ -59,7 +61,7 @@ export default function BlockCropper({ job, onClose, hidden = false }: { job: Cr
         if (!b) { setErr('The full photo could not be loaded. Check the connection and try again.'); setBusy(null); return; }
         const c = await openPhoto(b); if (!live) { freeCanvas(c); return; }
         freeCanvas(canvas.current); canvas.current = c; setSize({ c, v: Date.now() });
-      } catch (e) { if (live) { setErr((e as Error).message); setBusy(null); } }
+      } catch (e) { if (live) { const m = plain(e); setErr(m); setBusy(null); announce({ level: 'fail', title: 'Photo not opened', sub: m }); } }
     })();
     return () => { live = false; };
   }, [photo, tries]);
@@ -76,7 +78,10 @@ export default function BlockCropper({ job, onClose, hidden = false }: { job: Cr
       setFound(f); setBlocks(f.length ? toBlocks(f[0], k) : null);
       if (!f.length) setErr('The blocks were not found. Tap Mark area and draw a box round all of them.');
       else if (!useRows && f[0].rows) setRowText(f[0].rows.join(' '));
-    } catch { if (!ctl.signal.aborted) setErr('The blocks were not found. Tap Mark area and draw a box round all of them.'); }
+    } catch (e) {
+      if (ctl.signal.aborted) return; const m = plain(e);
+      if (m === NO_MEMORY) { setErr(m); announce({ level: 'fail', title: 'Blocks not looked for', sub: m }); }
+      else setErr('The blocks were not found. Tap Mark area and draw a box round all of them.'); }
     finally { if (!ctl.signal.aborted) setBusy(null); }
   }, []);
   // found as soon as both the photo and the pieces are here. Saved rows: used as they are. An older batch: rows read from the photo by the number of pieces
@@ -87,7 +92,9 @@ export default function BlockCropper({ job, onClose, hidden = false }: { job: Cr
     return () => seek.current?.abort();   // another photo picked: an answer for the old one is dropped
   }, [size, data, cells, known, run]);
 
-  const turn = () => { if (!canvas.current) return; canvas.current = turnPhoto(canvas.current); setArea(null); setBlocks(null); setSize({ c: canvas.current, v: Date.now() }); };
+  const turn = () => { if (!canvas.current) return;
+    try { canvas.current = turnPhoto(canvas.current); } catch (e) { setErr(plain(e)); announce({ level: 'fail', title: 'Photo not turned', sub: plain(e) }); return; }
+    setArea(null); setBlocks(null); setSize({ c: canvas.current, v: Date.now() }); };
   const right = !!blocks && blocks.length === cells.length;
   const weak = blocks?.filter((b) => b.conf < WEAK && !b.touched).length ?? 0;
 

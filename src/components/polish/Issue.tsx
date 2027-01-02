@@ -32,7 +32,7 @@ import { fromShortCode, shortCode } from '@/lib/shortcode';
 import { numMatch } from '@/lib/numMatch';
 import { batchName, nameMatch, batchText } from '@/lib/batchName';
 import PacketPicker from '@/components/PacketPicker';
-import { dropPacketCodes, issueLabels, type PBox, packetFree, type PItem, packetText, packetTitle, useBoxOf, useLotOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
+import { dropPacketCodes, issueLabels, type PBox, packetFree, type PItem, packetText, packetTitle, splitWarning, weighedLabels, useBoxOf, useLotOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { key: string; batch_id: string | null; batch_no: string | null; /** machine + run (owner 10-12-2026) */ name?: string | null; cell_no: number | null; type: 'seed' | 'block'; piece_id: string | null;
   /** the numbers it was picked with (0153) */ ver?: number; no: string; code: string | null; before: number | null; side: Side | null /* null = the job's side */ }
@@ -54,7 +54,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces: inSto
   // 0209: what came out of a trial run is REJECT: neither loose, from a packet, nor from its batch
   const { pieces, n: trialOut } = useMemo(() => withoutTrialRejects(inStock), [inStock]); const trial = useMemo(() => trialRejects(inStock), [inStock]);
   const [jobSide, setJobSide] = useDraftState<Side>(DK, 'jobSide', 'growth');
-  const [issued, setIssued] = useState<{ ids: string[]; what: string; route: Route; labels?: ReturnType<typeof issueLabels>['labels'] } | null>(null);   // challan offer after issue (owner 09-12-2026)
+  const [issued, setIssued] = useState<{ ids: string[]; what: string; route: Route; labels?: ReturnType<typeof issueLabels>['labels']; warn?: string | null } | null>(null);   // challan offer after issue (owner 09-12-2026)
   // packet-based handover (owner 20-12-2026): pick a whole packet or some of its blocks; a partial issue splits it into -A / -B
   const board = usePacketBoard(); const away = useMemo(() => new Set(out.flatMap((j) => j.pieces.map((p) => p.piece_id))), [out]);
   const packets = useMemo(() => board?.map((b) => ({ ...b, items: [...b.items, ...(b.seeds ?? [])].filter((i) => !away.has(i.id) && !trial.has(i.id)) })) ?? null, [board, away, trial]);   // seeds kept with the blocks go too
@@ -141,6 +141,8 @@ export default function PolishIssue({ waiting: due, polished = [], pieces: inSto
     return { g, key, known, value, ct: ctValue(value), label: groups.length > 1 ? `Entering weight (ct) · ${g ? peText(peShown(list[0].batch_no ?? 'Batch', b ? batchHint(b) : undefined)) : 'stock pieces'}` : 'Entering weight (ct)' };
   });
   const noCt = picked.length > 0 && jobCt.some((x) => x.ct === null);
+  // the footer says what the scale read when it is not the figure on record
+  const typedWt = picked.length && !noCt && jobCt.some((x) => x.ct !== Number(x.known)) ? Math.round(jobCt.reduce((s, x) => s + x.ct!, 0) * 1000) / 1000 : null;
   const plainAdmin = person.role === 'admin' && !boot.people.find((p) => p.id === person.personId)?.owner;
   const go = () => {
     setErr(null);
@@ -152,7 +154,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces: inSto
     setSigning(true);
   };
   const send = async (taker: string | null) => {
-    const toName = staffName(boot, taker); const ids: string[] = []; let stockJob = '';
+    const toName = staffName(boot, taker); const ids: string[] = []; let stockJob = ''; const sent: { nos: (string | null)[]; ct: number | null }[] = [];
     for (const g of groups) {   // one polish job per batch, and one for the stock pieces
       const list = picked.filter((p) => (p.batch_id ?? '') === g);
       const view = { batch_no: list[0].batch_no, to: toName, pieces: list.map((p, k) => ({ cell_no: p.cell_no ?? k + 1, type: p.type, piece_id: p.piece_id, no: p.no, code: p.code,
@@ -166,17 +168,18 @@ export default function PolishIssue({ waiting: due, polished = [], pieces: inSto
       } else {
         await act('polish.issue', { ...base, batch_id: null, pieces: list.map((p) => ({ piece_type: p.type, piece_id: p.piece_id, side: eff(p) })) }, person.id, undefined, undefined, { draft: DK });
       }
-      ids.push(base.job_id); if (!g) stockJob = base.job_id;   // the pieces of a packet are in this one
+      ids.push(base.job_id); sent.push({ nos: list.map((p) => p.no), ct: base.total_ct }); if (!g) stockJob = base.job_id;   // the pieces of a packet are in this one
     }
     const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));
     const { splits, labels } = issueLabels(live, pcodes);
-    for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { /* the issue is saved; the packet keeps its old letter */ } }
+    const failed: string[] = [];   // the issue is saved; a packet whose split was refused keeps its letter: said, and no -A / -B label for it
+    for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { failed.push(sp.box_id); } }
     dropPacketCodes(splits.map((x) => x.box_id));
     setSigning(false);
-    setIssued({ labels, ids, route: route(boxPlaces(picked.map(boxAt))), what: `${picked.length} pcs to ${staffName(boot, to) ?? toName ?? ''}${ids.length > 1 ? ` · ${ids.length} jobs` : ''}` });
+    setIssued({ labels: sent.reduce((ls, s) => weighedLabels(ls, s.nos, s.ct), labels.filter((l) => !failed.includes(l.group))), warn: splitWarning(failed.map((id) => live[id]?.box.box_no)), ids, route: route(boxPlaces(picked.map(boxAt))), what: `${picked.length} pcs to ${staffName(boot, to) ?? toName ?? ''}${ids.length > 1 ? ` · ${ids.length} jobs` : ''}` });
   };
 
-  if (issued) return <Issued type="polish" ids={issued.ids} what={issued.what} route={issued.route} done={done} labels={issued.labels} />;
+  if (issued) return <Issued type="polish" ids={issued.ids} what={issued.what} route={issued.route} done={done} labels={issued.labels} warn={issued.warn} />;
   return (
     <div className="space-y-4">
       <DraftBar draft={DK} />
@@ -213,7 +216,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces: inSto
                 {s.v === 'growth' ? 'Growth' : s.v === 'seed' ? 'Seed' : 'Both'}</button>))}</span>
             <button className="ml-auto h-10 w-9 shrink-0 text-red-600 sm:ml-0" onClick={() => setPicked((x) => x.filter((y) => y.key !== p.key))} aria-label={`Remove ${peShown(p.no).code}`}>✕</button>
           </li>))}</ul>}
-        <p className="mt-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs{sum.ct != null && !sum.missing ? ` · ${ctText(sum)}` : ''}{summary ? ` · ${summary}` : ''}{groups.length > 1 ? ` · ${groups.length} jobs` : ''}</p>
+        <p className="mt-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs{sum.ct != null && !sum.missing ? ` · ${ctText(sum)}` : ''}{typedWt !== null ? ` · ${typedWt} ct on the scale` : ''}{summary ? ` · ${summary}` : ''}{groups.length > 1 ? ` · ${groups.length} jobs` : ''}</p>
         {picked.length > 0 && <div aria-label="Route"><RouteLine r={route(boxPlaces(picked.map(boxAt)))} /></div>}
       </section>
 

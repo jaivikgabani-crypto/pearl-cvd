@@ -15,7 +15,7 @@ import { inLaserBox, jobFor, type LaserJob, useLaser } from '@/lib/laser';
 import { laserStats, useChocPcs } from '@/lib/lotFacts';
 import { useSession } from '@/lib/session';
 
-export default function LaserDesk({ now }: { now: number }) {
+export default function LaserDesk({ now, part }: { now: number; /** which Today tab asks (page.tsx) */ part: 'active' | 'summary' }) {
   const { laser, issuedIds } = useLaser(); const { can, person } = useSession(); const { waiting: handWait } = useHandovers();
   const mayLoad = useMayLoad(); const [sheet, setSheet] = useState<string | null>(null);
   // the laser operator only receives what is given to them: no waiting list, no dept transfer (owner 09-12-2026)
@@ -41,11 +41,12 @@ export default function LaserDesk({ now }: { now: number }) {
   };
   return (
     <>
-      <div className={`grid gap-2 ${op ? 'grid-cols-2' : 'grid-cols-3'}`}>
+      {part === 'summary' && <div className={`grid gap-2 ${op ? 'grid-cols-2' : 'grid-cols-3'}`}>
         {!op && <Stat icon="boxes" label="Waiting" value={waiting.length + boxed} tone={waiting.length + boxed ? 'amber' : undefined} />}
         <Stat icon="laser" label="At laser" value={at.length} />
         <Stat icon="overdue" label="Late" value={late.length} tone={late.length ? 'red' : 'green'} sub={`> ${laser.alert_hours} h`} />
-      </div>
+      </div>}
+      {part === 'active' && <>
       <div className="grid grid-cols-2 gap-2">
         {can('laser.issue') && <Button big full href="/laser?new=1">Issue to laser</Button>}
         {can('stock.view') && <Button big full kind="secondary" href="/scan">Scan a piece</Button>}
@@ -64,6 +65,7 @@ export default function LaserDesk({ now }: { now: number }) {
         {at.length === 0 ? <Empty>Nothing at the laser.</Empty> : <LotList>{at.map(jobRow)}</LotList>}
       </Section>
       {toAccept.length > 0 && <Section title={`Waiting to accept (${toAccept.length})`}><LotList>{toAccept.map(jobRow)}</LotList></Section>}
+      </>}
       {onSheet && <MachineSheet job={onSheet} laser={laser} close={() => setSheet(null)} />}
     </>
   );

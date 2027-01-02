@@ -40,11 +40,22 @@ function flat(v: unknown): Obj | null {
   }
   return out;
 }
-/** the .rcp the collector matched and that step's gas set points (0198); an older collector sends none of it */
+/** what the reactor's PLC says beyond the run log (collector's passive capture): kept beside the water values, which everyone
+ *  sees. No gas set point belongs here (those are the recipe: own columns, owner only). */
+export const PLC_RANGE = {
+  pres_chamber_sp: [0, 2000], pres_plenum_sp: [0, 2000], h2_inlet_psia: [0, 1000], ch4_inlet_psia: [0, 1000],
+  n2_inlet_psia: [0, 1000], co2_inlet_psia: [0, 1000], ar_inlet_psia: [0, 1000], status_bitmask: [0, 65_535],
+} as const;
+const withPlc = (water: Obj | null, s: Obj): Obj | null => {
+  const plc = Object.fromEntries(Object.entries(PLC_RANGE).flatMap(([k, range]) => { const v = num(s[k], range); return v === null ? [] : [[k, v]]; }));
+  return Object.keys(plc).length ? { ...water, ...plc } : water;
+};
+/** the .rcp the collector matched (0198) and the gas set points: the PLC's own, or that recipe step's; an older collector sends none */
 function recipeOf(s: Obj) {
   const name = typeof s.detected_recipe_name === 'string' ? s.detected_recipe_name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80) : '';
-  if (!name) return {};
-  return { detected_recipe_name: name, ...Object.fromEntries((['h2', 'ch4', 'n2', 'co2', 'ar'] as const).map((k) => [`${k}_sp`, num(s[`${k}_sp`], RANGE[k])])) };
+  const sent = (['h2', 'ch4', 'n2', 'co2', 'ar'] as const).filter((k) => name || s[`${k}_sp`] !== undefined);
+  const sp = Object.fromEntries(sent.map((k) => [`${k}_sp`, num(s[`${k}_sp`], RANGE[k])]));
+  return name ? { detected_recipe_name: name, ...sp } : sp;
 }
 const values = (s: Obj) => Object.fromEntries(KEYS.map((k) => [k, num(s[k], RANGE[k])])) as Record<Key, number | null>;
 
@@ -60,7 +71,7 @@ export function shapePayload(body: unknown, now = Date.now()) {
   if (b.sample != null) {
     if (!isObj(b.sample)) bad('sample');
     const s = b.sample as Obj, at = time(s.at, now);
-    if (at) sample = { at, ...values(s), ...recipeOf(s), rotary_pump: s.rotary_pump == null ? null : String(s.rotary_pump).slice(0, 20), valves: flat(s.valves), water: flat(s.water) };
+    if (at) sample = { at, ...values(s), ...recipeOf(s), rotary_pump: s.rotary_pump == null ? null : String(s.rotary_pump).slice(0, 20), valves: flat(s.valves), water: withPlc(flat(s.water), s) };
   }
   const points = ((b.points ?? []) as unknown[]).flatMap((p) => {
     if (!isObj(p) || !isObj(p.stats)) return [];

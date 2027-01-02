@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactorAlerts } from '../src/lib/command';
 import { isCleared, normalizeAlarm } from '../src/lib/alarmRules';
-import { deskText, agoText, autofill, healthAlarm, isFresh, isOn, type Live, gasAlerts, gasChecks, lockedLive } from '../src/lib/telemetry';
+import { deskText, agoText, autofill, healthAlarm, isFresh, isOn, type Live, gasAlerts, gasChecks, inlets, lockedLive } from '../src/lib/telemetry';
 import { lockedSeries, lockedSignal, type RunSignal } from '../src/lib/runSignal';
 import { forgetLogin, ingest, shapePayload, type Deps } from '../src/lib/telemetryIngest';
 
@@ -98,6 +98,8 @@ describe('ingest payload', () => {
     expect(shapePayload(b, now).sample).toMatchObject({ detected_recipe_name: 'k1 / m1', h2_sp: 500, ch4_sp: 25, n2_sp: null, co2_sp: 0, ar_sp: null });
     expect(shapePayload(good(), now).sample).not.toHaveProperty('detected_recipe_name');
     expect(shapePayload(good(), now).sample).not.toHaveProperty('ch4_sp');
+    const custom = good(); Object.assign(custom.sample, { ch4_sp: 35 });
+    expect(shapePayload(custom, now).sample).toMatchObject({ ch4_sp: 35 });
   });
   it('says each gas as a word and a %, never a number of sccm', () => {
     expect(gasChecks({ gas_check: { ch4: { diff: 4.2, status: 'drift' }, h2: { diff: -0.4, status: 'ok' }, n2: { status: 'off' }, ar: { diff: 0, status: 'ok' }, co2: { diff: -100, status: 'alert' } } }))
@@ -179,5 +181,25 @@ describe('a locked Owner (31-12-2026): no recipe name and no sensitive gas, H2 s
     const row = { at: ago(1), recipe: 'm1', stats: { temperature_c: [1, 1, 1, 1], h2_drift: [1, 1, 1, 1], ch4_drift: [1, 1, 1, 1], co2_drift: [1, 1, 1, 1] } } as never;
     const out = lockedSeries({ step: 5, hours: [row], points: [row] });
     for (const r of [...out.hours, ...out.points]) expect([r.recipe, Object.keys(r.stats)]).toEqual([null, ['temperature_c', 'h2_drift']]);
+  });
+});
+
+describe('heard from the PLC (passive capture)', () => {
+  const at = new Date().toISOString();
+  const sample = { at, h2: 500, ch4_sp: 35, h2_sp: 500, pres_chamber_sp: 95, pres_plenum_sp: 40, ch4_inlet_psia: 204, ar_inlet_psia: 78, h2_inlet_psia: 38.75, status_bitmask: 0xef30, water: { mw_flow: 12.13 } };
+  it('keeps the set points without a recipe name, and the rest beside the water values', () => {
+    const s = shapePayload({ v: 1, sample }).sample!;
+    expect(s).toMatchObject({ ch4_sp: 35, h2_sp: 500, water: { mw_flow: 12.13, pres_chamber_sp: 95, pres_plenum_sp: 40, ch4_inlet_psia: 204, status_bitmask: 61232 } });
+    expect(s).not.toHaveProperty('detected_recipe_name');
+    expect(Object.keys(s.water as object).filter((k) => /^(h2|ch4|n2|co2|ar)_sp$/.test(k))).toEqual([]);
+  });
+  it('marks an inlet out of LabVIEW limits', () => {
+    expect(inlets({ water: { h2_inlet_psia: 38.75, ch4_inlet_psia: 204, ar_inlet_psia: 78, n2_inlet_psia: 12 } }).map((g) => [g.name, g.flag])).toEqual([['H2', null], ['CH4', 'HI'], ['N2', 'LO'], ['Ar', 'HI']]);
+    expect(inlets({ water: null })).toEqual([]);
+  });
+  it('fills the set boxes of a reading from the PLC', () => {
+    const l = live({ sample_at: at, water: { pres_chamber_sp: 95, pres_plenum_sp: 40 } });
+    expect(autofill(l, Date.now(), 'hourly')).toMatchObject({ chamber_set: '95', plenum_set: '40' });
+    expect(autofill(live({ sample_at: at }), Date.now(), 'hourly')).not.toHaveProperty('chamber_set');
   });
 });

@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test, type Locator } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
+import { canContinue } from '../src/lib/floor';
 import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, LASER, POLISH, PACKED, WAITING, YY } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
@@ -111,14 +112,33 @@ const lockedCheck = async (within: Locator) => { const g = within.getByRole('gro
 const tileCheck = async (within: Locator, ...shown: string[]) => { const g = within.getByRole('group', { name: 'Recipe check' });
   for (const x of shown) await expect(g.getByText(x, { exact: true })).toBeVisible(); await expect(g.locator(':scope > span')).toHaveCount(shown.length); };
 /** the Admin's Today with PE12 · JUN 02 · C5 (P1014) added: held pieces marked REJECT that are still recorded in Hold for Laser */
+/** Today's three tabs (01-01-2027): the one the screen under test lives on */
+const todayTab = (p: Page, name: string) => p.getByRole('tab', { name: new RegExp(`^${name}( \\(\\d+\\))?$`) }).click();
 async function labStock(page: Page) {
   const json = (body: unknown) => ({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(body) });
   const lot = { key: 'held:p1014', kind: 'held', id: 'b1014', no: 'P1014', batch_id: 'b1014', batch_no: 'P1014', cycle_id: null, machine: 'PE12', run: 'JUN02', pcs: 2, ct: 3.1, hold: 'REJECT', at: new Date().toISOString(), box_id: 'BOX-1', packet_id: null, packet_no: null, to_box: 'BOX-1', cells: ['p14a', 'p14b'], blocks: ['p14x', 'p14y'], seeds: null };
   await page.route('**/rpc/box_waiting', (r) => r.fulfill(json({ ...WAITING, lots: [lot, ...WAITING.lots] })));
   await page.route('**/rpc/piece_codes', (r) => r.fulfill(json({ ...PACKED, P1014: { kind: 'batch', no: 'P1014', serial: 'P1014', machine: 'PE12', run: 'JUN02', cycle: 5 } })));
-  await page.reload(); await expect(page.getByRole('region', { name: 'Lab stock today' }).locator('[data-lot]')).toHaveCount(7);
+  await page.reload(); await todayTab(page, 'Box'); await expect(page.getByRole('region', { name: 'Lab stock today' }).locator('[data-lot]')).toHaveCount(7);
 }
 const SCREENS: { name: string; role: MockRole; path: string; /** a picture of the screen where it stands, not of the whole page */ here?: boolean; /** the Owner's Authenticator when the screen opens (default: unlocked) */ lock?: Partial<typeof LOCK>; /** tagged @dark-mode */ dm?: boolean; act?: (page: Page) => Promise<void> }[] = [
+  // Today in three tabs, the header's one menu, the dock and the one stock search (01-01-2027)
+  ...([['admin', ['Approve', 'Box', 'Plant']], ['supervisor', ['Approvals', 'Machines', 'Shift']], ['laser', ['Receive', 'Active', 'Summary']], ['polish', ['Receive', 'Active', 'Summary']], ['owner', ['Alerts', 'Actions', 'Plant']]] as const)
+    .map(([role, tabs]) => ({ name: `today-tabs-${role}`, role, path: '/', act: async (p: Page) => { for (const t of tabs) await expect(p.getByRole('tab', { name: new RegExp(`^${t}( \\(\\d+\\))?$`) })).toBeVisible();
+      await expect(p.getByRole('tablist')).toHaveCount(1); const bar = p.getByRole('banner'); const find = bar.getByRole('button', { name: 'Search', exact: true }), scan = bar.getByRole('link', { name: 'Scan', exact: true });
+      // the Laser and Polish logins have no stock, so no search and scan, as before
+      if (role === 'laser' || role === 'polish') await expect(find).toHaveCount(0); else { await expect(find).toBeVisible(); await expect(scan).toBeVisible(); } await todayTab(p, tabs[1]); } })),
+  // one 3-tab bar on Home: the desk switch is a pill beside the date (owner 02-01-2027)
+  { name: 'today-desk-switch', role: 'owner', path: '/', here: true, act: async (p) => { const desk = p.getByRole('combobox', { name: 'Desk' }); await expect(desk).toHaveValue('owner'); await desk.selectOption('admin'); await expect(p.getByRole('tab', { name: /^Approve/ })).toBeVisible(); await expect(p.getByRole('tablist')).toHaveCount(1); await desk.selectOption('owner');
+    const dock = p.locator('nav[aria-label="Main"]').first(); if (await dock.isVisible()) { await expect(dock.getByRole('link', { name: 'More', exact: true })).toBeVisible(); await expect(dock.locator('[data-dock]')).toHaveCount(1); expect((await dock.locator('[data-dock]').boundingBox())!.height).toBeLessThanOrEqual(62); } } },
+  { name: 'header-menu', role: 'supervisor', path: '/', here: true, act: async (p) => { await p.getByRole('button', { name: /· Account$/ }).click(); const d = p.getByRole('dialog', { name: 'Sign out' });
+    await expect(d.getByRole('button', { name: /^(Dark|Light) mode$/ })).toBeVisible(); await expect(d.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible(); await expect(d.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0); await expect(d.getByRole('link', { name: 'Scan', exact: true })).toHaveCount(0); } },
+  // one search above the tabs, every form at once, a count each, nothing for an empty form; clearing brings the tabs back (owner 02-01-2027)
+  { name: 'stock-search-all', role: 'supervisor', path: '/stock', act: async (p) => { const box = p.getByRole('searchbox', { name: 'Search', exact: true }); expect((await box.boundingBox())!.y).toBeLessThan((await p.getByRole('tab', { name: /^Packets/ }).boundingBox())!.y);
+    await box.fill('30'); const found = p.getByRole('region', { name: 'Search results' }); await expect(p.getByRole('tab', { name: /^Packets/ })).toHaveCount(0); await expect(found.getByRole('heading', { name: /^Packets · [1-9]/ })).toBeVisible(); await expect(found.getByRole('heading', { name: / · 0$/ })).toHaveCount(0);
+    await box.fill('S2'); await expect(found.getByRole('heading', { name: /^Seeds · [1-9]/ })).toBeVisible();
+    await box.fill('zzzz'); await expect(found.getByText(/Nothing found for/)).toBeVisible(); await expect(found.getByRole('heading')).toHaveCount(0);
+    await box.fill(''); await expect(p.getByRole('tab', { name: /^Packets/ })).toBeVisible(); await box.fill('30'); await expect(found.getByRole('heading').first()).toBeVisible(); } },
   // gas refill (0182): a row added by mistake is removed; C/Amount starts at the usual one and can be changed; the totals follow
   { name: 'cylinder-send', role: 'admin', path: '/cylinders?send', act: async (p) => { await p.getByLabel('Cylinder 1').selectOption('ct-ch4'); await expect(p.getByLabel('C/Amount 1')).toHaveValue('15000'); await p.getByLabel('Quantity 1').fill('2');
     await p.getByRole('button', { name: '+ Another cylinder type' }).click(); await p.getByLabel('Cylinder 2').selectOption('ct-o2'); await expect(p.getByLabel('C/Amount 2')).toHaveValue('');
@@ -137,7 +157,7 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   { name: 'box-waiting', role: 'admin', path: '/boxes', act: async (p) => { const w = p.locator('[data-box-waiting]'); await boxCount(p, 6); await expect(w.locator('li[data-lot]')).toHaveCount(6); await text(p, 'Make packet + label'); await text(p, 'Mark OK / REJECT');
     await w.getByRole('button', { name: 'Select all' }).click(); await text(p, /No one box may hold all of these/); await w.getByRole('button', { name: 'Clear' }).click();   // 0190
     for (const n of [0, 1]) await w.getByRole('checkbox').nth(n).check(); await expect(w.getByRole('radio')).toHaveCount(2); await w.getByRole('radio', { name: /Laser Box/ }).click(); await text(p, /Laser Box · Admin PIN/); } },
-  { name: 'box-waiting-owner', role: 'owner', path: '/', act: async (p) => { await p.getByRole('button', { name: 'Lab', exact: true }).or(p.getByRole('tab', { name: 'Lab', exact: true })).click(); await boxCount(p, 6); await expect(p.locator('[data-box-waiting] input')).toHaveCount(0); await none(p, /Admin PIN/); } },
+  { name: 'box-waiting-owner', role: 'owner', path: '/', act: async (p) => { await p.getByRole('combobox', { name: 'Desk' }).selectOption('lab'); await boxCount(p, 6); await expect(p.locator('[data-box-waiting] input')).toHaveCount(0); await none(p, /Admin PIN/); } },
   // Lab Stock Today (30-12-2026): the Admin's cockpit. Every row leads with its run name and cycle; lots are placed many at a time, each in its box
   { name: 'lab-stock', role: 'admin', path: '/', act: async (p) => { await labStock(p); const lab = p.getByRole('region', { name: 'Lab stock today' });
     for (const g of ['Laser and polish approvals', 'In no box', 'Ready to load']) await lab.getByRole('button', { name: new RegExp(`^.?${g}`) }).click();
@@ -177,7 +197,7 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   // nobody else: not the floor, not the stations, not the Owner (who only looks)
   ...(['operator', 'supervisor', 'laser', 'polish', 'owner'] as const).map((role) => ({ name: `lab-stock-hidden-${role}`, role, path: '/', act: async (p: Page) => { await expect(p.getByRole('heading', { name: /^Good / })).toBeVisible(); await p.waitForTimeout(600);
     await expect(p.getByRole('region', { name: 'Lab stock today' })).toHaveCount(0);
-    if (role === 'owner') { await p.getByRole('tab', { name: 'Admin', exact: true }).click(); await p.waitForTimeout(400); await expect(p.getByRole('region', { name: 'Lab stock today' })).toHaveCount(0); } } })),
+    if (role === 'owner') { await p.getByRole('combobox', { name: 'Desk' }).selectOption('admin'); await p.waitForTimeout(400); await expect(p.getByRole('region', { name: 'Lab stock today' })).toHaveCount(0); } } })),
   { name: 'box-waiting-more', role: 'admin', path: '/boxes', act: async (p) => { await p.locator('[data-box-waiting]').getByRole('button', { name: /^More for / }).first().click(); await expect(p.getByRole('dialog').getByRole('link', { name: 'Heat treatment' })).toBeVisible(); await expect(p.locator('[data-box-waiting] ul a', { hasText: 'Heat treatment' })).toHaveCount(0); } },
   // live telemetry (0187): the card on the machine that sends, nothing on the others; the reading form filled from it, Power in W
   { name: 'telemetry-card', role: 'admin', path: '/machine?code=PE01', act: async (p) => { const c = p.getByRole('region', { name: 'Live telemetry' }); await expect(c.getByText(/^Live · /)).toBeVisible(); await expect(c.getByText('5850')).toBeVisible(); await expect(c.getByText('RP 108 W')).toBeVisible();
@@ -187,7 +207,7 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     // health is open already (a cooling alarm is firing)
     await expect(c.getByText('Chamber water')).toBeVisible(); await expect(c.getByRole('listitem', { name: 'V1 open' })).toBeVisible(); await expect(c.getByRole('listitem', { name: 'V2 closed' })).toBeVisible(); } },
   { name: 'telemetry-history', role: 'admin', path: '/machine?code=PE01', act: async (p) => { await p.getByRole('button', { name: /Alarm history/ }).click(); await text(p, /Top recurring \(7d\): MW Head Water Temp High ×4/); await text(p, /machine idle/); } },
-  { name: 'telemetry-desk', role: 'admin', path: '/', act: async (p) => { await text(p, 'Cooling · MW Head Water Temp High'); await text(p, 'Active 18 min · 4x in 45 min'); await p.getByRole('button', { name: /Acknowledge PE01/ }).click(); } },
+  { name: 'telemetry-desk', role: 'admin', path: '/', act: async (p) => { await todayTab(p, 'Plant'); await text(p, 'Cooling · MW Head Water Temp High'); await text(p, 'Active 18 min · 4x in 45 min'); await p.getByRole('button', { name: /Acknowledge PE01/ }).click(); } },
   { name: 'telemetry-owner', role: 'owner', path: '/machine?code=PE01', act: async (p) => { const g = p.getByLabel('Gases and recipe'); for (const x of ['CH4', 'N2', 'CO2', 'Ar']) await expect(g.getByText(x, { exact: true })).toBeVisible(); await expect(g.getByText('set 24')).toBeVisible(); await recipeCheck(p.getByRole('region', { name: 'Live telemetry' })); } },
   // the recipe the reactor PC matched and each gas's % (0198): every role, on the machine and on the board
   { name: 'recipe-operator', role: 'operator', path: '/machine?code=PE01', act: async (p) => { await recipeCheck(p.getByRole('region', { name: 'Live telemetry' })); await expect(p.getByLabel('Gases and recipe')).toHaveCount(0); } },
@@ -270,7 +290,8 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   // 0208: the vital strip with the estimate, one launcher line, every reading its own card with its own photos
   { name: 'run-feed', role: 'owner', path: '/machine?code=PE09', here: true, act: async (p) => { await text(p, /^Run Timeline & Changes$/); await none(p, /shift digest|so far|steady reading/i);
     const f = p.getByRole('tabpanel', { name: 'Run Feed' }); expect(await f.locator('[data-type="reading"]').count()).toBeGreaterThan(5); await expect(f.getByLabel('Values').first()).toContainText(/°C.* W/); await expect(f.getByText('All OK', { exact: true }).first()).toBeVisible();
-    for (const x of ['Plasma', 'Seeds']) await expect(f.locator('figcaption').filter({ hasText: x }).first()).toBeVisible();
+    expect(await f.locator('[data-type="reading"] [data-photo-group] figure').count()).toBeGreaterThan(0); await expect(f.locator('[data-type="reading"] figcaption')).toHaveCount(0); await expect(f.getByText(/^(Plasma|Seeds|Screen|Photo \d)$/)).toHaveCount(0);
+    const chips = f.getByRole('list', { name: 'All values' }).first(); await expect(chips.getByText(/^Chamber \d+(\.\d+)? \/ \d+/)).toBeVisible(); await expect(chips.getByText(/^Plenum \S+ \/ \d+/)).toBeVisible(); await expect(chips.getByText(/(Chamber|Plenum) (set|act\.)/)).toHaveCount(0); await expect(chips.getByText(/^Refl \d/)).toBeVisible();
     await f.getByRole('button', { name: 'Readings', exact: true }).click(); await expect(f.locator('[data-entry]:not([data-type="reading"])')).toHaveCount(0); await f.getByRole('button', { name: 'All', exact: true }).click(); } },
   { name: 'run-health', role: 'owner', path: '/machine?code=PE09', here: true, act: async (p) => { const h = p.getByLabel('Run health');
     for (const x of [/Growth 57h 15m/, /Treatment 1h 30m/, /Est\. \d+\.\d\d mm @ \d+\.\d µm\/h/]) await expect(h.getByText(x).first()).toBeVisible(); await expect(h.getByRole('status')).toHaveAttribute('aria-label', /alert/);
@@ -281,23 +302,25 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     for (const x of ['Plasma ignited', 'Reflected power spike', 'CH4 MFC drift', 'LabVIEW alarm']) await text(p, x); await text(p, /33\.4 sccm/);
     const f = p.getByRole('tabpanel', { name: 'Run Feed' }); await f.getByRole('button', { name: 'Alerts & defects' }).click(); await none(p, 'Plasma ignited'); await text(p, 'Reflected power spike'); await f.getByRole('button', { name: 'All', exact: true }).click(); await h.evaluate((el) => el.scrollIntoView()); } },
   { name: 'run-timeline', role: 'owner', path: '/machine?code=PE09', here: true, act: async (p) => { await p.getByRole('button', { name: /^Run Timeline & Changes/ }).click(); const d = p.getByRole('dialog', { name: 'Run Timeline' });
-    expect(await d.locator('[data-phase]').count()).toBeGreaterThan(0); await expect(d.getByText(/Uptime \d+%/)).toBeVisible(); await expect(d.locator('[data-chart]')).toHaveCount(3);
-    await d.getByRole('img', { name: /^Temp:/ }).click({ position: { x: 100, y: 20 } }); await expect(d.locator('[data-readout]').first()).toContainText(/°C/); await expect(d.locator('[data-mark]').first()).toBeAttached();
+    expect(await d.locator('[data-phase]').count()).toBeGreaterThan(0); await expect(d.getByText(/Uptime \d+%/)).toBeVisible(); await expect(d.locator('[data-chart]')).toHaveCount(4); expect(await d.locator('[data-chart]').evaluateAll((x) => x.map((y) => y.getAttribute('data-chart')))).toEqual(['Temp', 'Power', 'Pressure', 'Plenum']);
+    await d.getByRole('img', { name: /^Temp:/ }).click({ position: { x: 100, y: 20 } }); await expect(d.locator('[data-readout]').first()).toContainText(/°C.* W.*Torr · Plenum (—|[\d.]+ Torr)/); await expect(d.locator('[data-mark]').first()).toBeAttached();
     await d.getByRole('button', { name: 'Gas', exact: true }).click(); expect(await d.locator('[data-chart]').count()).toBeGreaterThan(3);
     await d.getByRole('group', { name: 'Date range' }).getByRole('button').nth(1).click(); await expect(d.getByRole('region', { name: 'Stability and growth' })).toContainText(/Start → Est\. height/); await d.getByRole('group', { name: 'Date range' }).getByRole('button', { name: 'Full Run' }).click();
-    await expect(d.locator('[data-type="reading"]').first()).toContainText('· Reading'); const g = d.locator('[data-photo-group]'); expect(await g.count()).toBeGreaterThan(0); await expect(g.first().locator('figcaption')).toHaveText(['Plasma', 'Seeds']); } },
+    await expect(d.locator('[data-type="reading"]').first()).toContainText('· Reading'); const g = d.locator('[data-photo-group]'); expect(await g.count()).toBeGreaterThan(0); await expect(d.locator('[data-type="reading"] figcaption')).toHaveCount(0); } },
   { name: 'run-health-locked', role: 'owner', path: '/machine?code=PE09', here: true, lock: { unlocked: false }, act: async (p) => { await text(p, 'Reflected power spike'); await none(p, /CH4 MFC drift|from its set point|33\.4/); await expect(p.locator('[data-recipe]')).toHaveCount(0); await p.getByRole('tab', { name: /^Parameters/ }).click(); await expect(p.getByRole('button', { name: 'Stage water flow: open the machine log chart' })).toBeVisible(); await none(p, /^CH4$/); } },
   // 0201: moves made together are one card; a card opens what it was; the pinned block never covers the filter row
   { name: 'run-detail-card', role: 'owner', path: '/machine?code=PE09', here: true, act: async (p) => { await text(p, /Temp -83 °C · Pressure -14\.5 Torr · Power -1049 W/); await p.getByRole('button', { name: /Temp -83 °C.*: details$/ }).first().click(); const d = p.getByRole('dialog'); await expect(d.getByText('Machine times', { exact: true })).toBeVisible(); await expect(d.getByText('Event start → end')).toBeVisible(); await expect(d.getByRole('row', { name: /Power \(FP\).*3450.*2401/ })).toBeVisible(); await expect(d.locator('[data-window]').first()).toBeAttached();
     // one hairline through the charts: scrub Temp, every chart names the same minute
-    const temp = d.getByRole('img', { name: /^Temp:/ }); await expect(temp).toHaveCSS('touch-action', 'pan-y'); await temp.click({ position: { x: 140, y: 20 } }); const said = d.locator('[data-readout]'); expect(await said.count()).toBeGreaterThan(2); const times = (await said.allInnerTexts()).map((t) => t.split(' · ')[0]); expect(new Set(times).size).toBe(1); await expect(said.first()).toContainText('Main Run'); } },
+    const temp = d.getByRole('img', { name: /^Temp:/ }); await expect(temp).toHaveCSS('touch-action', 'pan-y'); await temp.click({ position: { x: 140, y: 20 } }); const said = d.locator('[data-readout]'); await expect(d.locator('[data-chart="Plenum"]')).toBeAttached(); expect(await said.count()).toBeGreaterThan(2); const times = (await said.allInnerTexts()).map((t) => t.split(' · ')[0]); expect(new Set(times).size).toBe(1); await expect(said.first()).toContainText('Main Run'); } },
   // the gases of a hand reading: only for an unlocked Owner, on the card too
   { name: 'run-feed-locked-gas', role: 'owner', path: '/machine?code=PE09', here: true, lock: { unlocked: false }, act: async (p) => { await text(p, 'Recipes locked'); await expect(p.getByRole('button', { name: /details$/ }).first()).toBeVisible(); await none(p, /^(CH4|N2|O2|Ar)$/); await none(p, /\b(CH4|N2|O2|Ar) [\d.]+( → [\d.]+)? sccm/); } },
   { name: 'run-pinned', role: 'owner', path: '/machine?code=PE09', here: true, act: async (p) => { const h = p.getByLabel('Run health'); const tabs = p.getByRole('tabpanel', { name: 'Run Feed' }).getByRole('button', { name: 'Readings', exact: true }); const pin = h.locator('xpath=ancestor::*[@data-kb-top][1]');
     const apart = async () => { const a = (await pin.boundingBox())!, b = (await tabs.boundingBox())!; return b.y - (a.y + a.height); }; expect(await apart(), 'the health line lies on the filter row').toBeGreaterThanOrEqual(0);
     await tabs.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + scrollY + 300)); await expect(h).toBeInViewport(); const top = (await pin.boundingBox())!, inner = (await h.boundingBox())!; expect(inner.y + inner.height).toBeLessThanOrEqual(top.y + top.height + 1); } },
   { name: 'run-log-chart', role: 'owner', path: '/machine?code=PE09', here: true, act: async (p) => { await p.getByRole('tab', { name: /^Parameters/ }).click(); await p.getByRole('button', { name: 'Temp: open the detailed chart', exact: true }).click(); const d = p.getByRole('dialog', { name: 'Temp chart' });
-    await expect(d.locator('[data-band]').first()).toBeVisible(); await expect(d.locator('[data-log]').first()).toBeVisible(); expect(await d.locator('[data-hand]').count()).toBeGreaterThan(5); await d.getByRole('img').click({ position: { x: 100, y: 40 } }); await expect(d.getByText(/hour average|machine log/).first()).toBeVisible(); } },
+    await expect(d.locator('[data-band]').first()).toBeVisible(); await expect(d.locator('[data-log]').first()).toBeVisible(); expect(await d.locator('[data-hand]').count()).toBeGreaterThan(5); const svg = d.getByRole('img'); await expect(svg).toHaveCSS('touch-action', 'none'); await expect(svg.locator('polyline[data-log]')).toHaveCount(1); await svg.click({ position: { x: 100, y: 40 } }); await expect(d.locator('[data-readout]')).toContainText(/hour -?\d+\.\d · [\d,.]+ °C.*Δ/); await expect(d.locator('[data-cursor] line')).toBeAttached(); } },
+  { name: 'run-chamber-chart', role: 'owner', path: '/machine?code=PE09', here: true, act: async (p) => { await p.getByRole('tab', { name: /^Parameters/ }).click(); await p.getByRole('button', { name: 'Chamber: open the detailed chart', exact: true }).click(); const d = p.getByRole('dialog', { name: 'Chamber chart' }); const svg = d.getByRole('img');
+    const y = (await svg.locator('text[text-anchor="end"]').allTextContents()).map((t) => Number(t.replace(/,/g, ''))); expect(Math.min(...y), 'the axis is fitted to the data, not drawn from 0').toBeGreaterThan(0); await svg.click({ position: { x: 150, y: 60 } }); await expect(d.locator('[data-readout]')).toContainText(/\d \/ \d.*Δ/); } },
   // the form follows the address: it opens from this very screen, and Back closes it
   { name: 'maintenance', role: 'supervisor', path: '/maintenance', act: async (p) => { const down = p.getByRole('article', { name: 'PE07 in maintenance' }); const at = (t: string) => expect(p.getByRole('heading', { name: t, exact: true })).toBeVisible();
     await down.getByRole('link', { name: 'Change part' }).click(); await at('Log part / change'); await expect(p.getByLabel('Machine', { exact: true })).toHaveValue('m7'); await p.getByRole('button', { name: 'Close' }).click(); await at('Maintenance');
@@ -315,7 +338,7 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   { name: 'stock', role: 'supervisor', path: '/stock', act: async (p) => { await expect(p.getByRole('tab', { name: /^Packets \d/ })).toHaveAttribute('aria-selected', 'true'); for (const n of ['PKT-21', 'PKT-30', 'PKT-43']) await expect(card(p, n)).toBeVisible(); await expect(card(p, 'PKT-21')).toContainText('Rejection Box'); await expect(p.locator('[data-piece]')).toHaveCount(0); } },
   { name: 'stock-packet-open', role: 'supervisor', path: '/stock', act: async (p) => { const c = card(p, 'PKT-21'); await c.getByRole('button').first().click(); await expect(c.locator('[data-piece]')).toHaveCount(9); await expect(c.getByLabel('Length, width, height').first()).toBeVisible(); await expect(c.getByRole('link', { name: /Label, move/ })).toBeVisible(); await expect(c).toContainText(/avg height/i);
     /* no name broken letter by letter, nothing cut off at the side (seen on a computer, 26-12-2026) */ for (const r of await c.locator('[data-piece]').all()) { expect((await r.boundingBox())!.height).toBeLessThan(180); expect(await r.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1); } } },
-  { name: 'stock-search-inside', role: 'supervisor', path: '/stock', act: async (p) => { const c = card(p, 'PKT-21'); await c.getByRole('button').first().click(); const no = (await c.locator('[data-piece]').nth(2).getAttribute('data-piece'))!; await c.getByRole('button').first().click(); await p.getByRole('textbox', { name: 'Search', exact: true }).fill(no); await expect(p.locator('[data-lot="packet"]')).toHaveCount(1); await expect(c.locator(`[data-piece="${no}"]`)).toBeVisible(); await p.getByRole('textbox', { name: 'Search', exact: true }).fill('PKT-43'); await expect(card(p, 'PKT-43')).toBeVisible(); await expect(p.locator('[data-lot="packet"]')).toHaveCount(1); } },
+  { name: 'stock-search-inside', role: 'supervisor', path: '/stock', act: async (p) => { const c = card(p, 'PKT-21'); await c.getByRole('button').first().click(); const no = (await c.locator('[data-piece]').nth(2).getAttribute('data-piece'))!; await c.getByRole('button').first().click(); await p.getByRole('searchbox', { name: 'Search', exact: true }).fill(no); await expect(p.locator('[data-lot="packet"]')).toHaveCount(1); await expect(c.locator(`[data-piece="${no}"]`)).toBeVisible(); await p.getByRole('searchbox', { name: 'Search', exact: true }).fill('PKT-43'); await expect(card(p, 'PKT-43')).toBeVisible(); await expect(p.locator('[data-lot="packet"]')).toHaveCount(1); } },
   { name: 'stock-loose', role: 'supervisor', path: '/stock', act: async (p) => { await p.getByRole('tab', { name: /^Blocks/ }).click(); await text(p, /^130 loose · \d+ in packets$/); await none(p, /^PKT-/); await text(p, 'Page 1 / 2'); await p.getByRole('button', { name: 'Next →' }).click(); await text(p, 'Page 2 / 2'); await expect(p.getByRole('checkbox', { name: /^Select [BS]/ })).toHaveCount(30); } },
   { name: 'stock-zones', role: 'supervisor', path: '/stock', act: async (p) => {
     for (const n of [/^Lab Office Vault: 49,271\.18 ct/, /^Lab Floor \(Machines\): 4,285\.37 ct, 2 CH · 1,085 pcs/, /^At Laser: 1,204\.60 ct/, /^At Polish: 402\.75 ct, 103 pcs/, /^Final: 3,410\.55 ct/, /^On hold: 640\.23 ct/]) await expect(p.getByRole('button', { name: n })).toBeVisible();
@@ -526,10 +549,13 @@ for (const theme of ['light', 'dark'] as const) test.describe(`hold handover ${t
     await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/hold/custody'); const s = p.getByRole('region', { name: 'Incoming to verify', exact: true });
     await expect(s.locator('[data-held-after]')).toHaveText('PE27 · DEC 04 · Held after C3 at 2.25 mm'); await s.getByRole('button', { name: 'Receive and verify' }).click(); const go = s.getByRole('button', { name: 'Verify and make the packets' }); await expect(go).toBeDisabled();
     await s.getByRole('group', { name: /verified$/ }).nth(4).getByRole('button', { name: 'OK', exact: true }).click(); await expect(s.getByRole('list', { name: 'Changed pieces' }).getByRole('listitem')).toHaveCount(1); await expect(s.locator('li[data-changed]')).toHaveCount(1);
-    await s.getByLabel('Verified ct of the OK pieces').fill('10.1'); await s.getByLabel('Verified ct of the rejected pieces').fill('4'); const d = s.getByRole('group', { name: 'Proposed and verified' });
+    // every OK piece has its height box, filled with the known height; an emptied one holds the save
+    const hts = s.getByRole('textbox', { name: /height \(mm\)/ }); await expect(hts).toHaveCount(5); await expect(hts.first()).toHaveValue('2.25'); await hts.first().fill('');
+    await s.getByLabel('Verified ct of the OK pieces').fill('10.1'); await s.getByLabel('Verified ct of the rejected pieces').fill('4'); await expect(go).toBeDisabled(); await hts.first().fill('2.31'); const d = s.getByRole('group', { name: 'Proposed and verified' });
     await expect(d).toContainText('4 OK · 3 REJECT'); await expect(d).toContainText('5 OK · 2 REJECT'); await expect(d).toContainText('−0.10');
     await s.getByRole('group', { name: 'Box for the OK pieces' }).getByRole('button', { name: /Loading/ }).click(); await readable(p); await shot(p, 'hold-stage2'); await go.click(); await pin(p);
     await expect.poll(() => lastSaved('hold.audit')).toMatchObject({ handover_id: 'ho1', ok_ct: 10.1, reject_ct: 4, ok_box: 'loading', pieces: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ cell_id: `hh${i}`, tag: i <= 5 ? 'OK' : 'REJECT' })) });
+    expect(lastSaved('hold.audit').pieces.map((x: { height?: number }) => x.height ?? null).filter(Boolean)).toHaveLength(5);
   });
   test('verified lot: the diff, and both packet labels print in one tap', async ({ page: p, baseURL }) => {
     await p.addInitScript(() => { window.print = () => { (window as unknown as { printed: number }).printed = ((window as unknown as { printed?: number }).printed ?? 0) + 1; }; });
@@ -551,6 +577,14 @@ test.describe('hold label, mixed runs and a long reason', () => {
       body: JSON.stringify([{ ran: ran('PE20', 3), height: 2.2, why: 'polycrystalline growth on the edge' }, { ran: ran('PE27', 2), height: 2.3, why: 'inclusion near the corner' }]) }));
     await openAs(p, 'admin', 'light', '/packet?no=PKT-30&print=label'); await expect(p.locator('.label')).toContainText('Mixed · max C3'); await expect(p.locator('.label')).toContainText('Reason: polycrystalline');
     await label(p, 'hold-label-mixed', 'blocks', 1);
+  });
+  // 0212 audit: the fullest REJECT label (mixed runs, both machines in the code, two long reasons) still fits the Brother roll
+  test('the fullest REJECT label stays on the label', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!);
+    const ran = (machine: string, cycle: number) => ({ machine, first_machine: 'PE22', run: 'NOV03-26', cycle, trial: false });
+    await rpc(p, 'hold_packet_tags', [{ ran: ran('PE20', 12), height: 12.25, why: 'polycrystalline growth on the whole edge and corner' }, { ran: ran('PE27', 11), height: 12.35, why: 'deep inclusion near the corner, cracked underneath' }]);
+    await openAs(p, 'admin', 'light', '/packet?no=PKT-22&print=label'); await expect(p.locator('.label')).toContainText('REJECT'); await expect(p.locator('.label')).toContainText('Reason: polycrystalline');
+    await label(p, 'hold-label-reject', 'blocks', 1);
   });
 });
 test.describe('sends', () => {
@@ -742,7 +776,7 @@ test.describe('failed leak test', () => {
   test('the Admin desk lists it', async ({ page: p, baseURL }) => {
     await open(p, 'admin', '/', baseURL!);
     await p.route('**/rpc/leak_failures', (r) => r.fulfill(json([{ id: 'lf1', phase: 'post', result: 'fail', start_torr: 0.01, end_torr: 0.043, total_s: 1800, laps: [], at: new Date().toISOString(), machine: 'PE07', by: 'Test Operator' }])));
-    await p.reload(); await text(p, 'PE07 Leak rate failed · Post-leak'); await text(p, /1\.10 mTorr\/min · over limit .* Test Operator/); await shot(p, 'leak-admin');
+    await p.reload(); await todayTab(p, 'Plant'); await text(p, 'PE07 Leak rate failed · Post-leak'); await text(p, /1\.10 mTorr\/min · over limit .* Test Operator/); await shot(p, 'leak-admin');
   });
 });
 
@@ -999,13 +1033,30 @@ for (const [size, use] of Object.entries(SIZES)) test.describe(`${size} recipe`,
   });
 });
 
+// heard from the PLC (passive capture): floor staff see the gas inlet pressures, out of limits in red, and the set pressures
+for (const theme of ['light', 'dark'] as const) test.describe(`telemetry plc ${theme}`, () => {
+  test.use(SIZES.phone);
+  test('inlet pressures and set points on the machine card', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!);
+    await p.route('**/rest/v1/rpc/telemetry_live', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify([{ machine_id: FLOOR.machines[0].id, code: 'PE01', sample_at: new Date().toISOString(), received_at: new Date().toISOString(), alarms_now: [], temperature_c: 982, fp_w: 7308, rp_w: 360, pres_chamber_torr: 95, pres_plenum_torr: 40,
+        water: { pres_chamber_sp: 95, pres_plenum_sp: 40, h2_inlet_psia: 38.75, ch4_inlet_psia: 204, n2_inlet_psia: 48.75, co2_inlet_psia: 51.5, ar_inlet_psia: 70 } }]) }));
+    await openAs(p, 'operator', theme, '/machine?code=PE01'); const c = p.getByRole('region', { name: 'Live telemetry' });
+    await expect(c.getByText('Set 95 · Plenum set 40')).toBeVisible();
+    const inlet = c.getByRole('list', { name: 'Gas inlet pressures' }); await expect(inlet).toContainText('CH4204 HI'); await expect(inlet.getByRole('listitem')).toHaveCount(5);
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/telemetry-plc-${theme}.png`, fullPage: true });
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+  });
+});
+
 // the gun on a computer (27-12-2026): the first pull lands in the field without a click, and one scan is one packet
 test.describe('barcode gun', () => {
   test.use(SIZES.desktop);
   const gun = async (p: Page, code: string) => { await p.keyboard.type(code, { delay: 5 }); };
   test('scan page: at once, after a click elsewhere, and by the Scan button', async ({ page: p, baseURL }) => {
     await mockServer(p, baseURL!); await openAs(p, 'supervisor', 'light', '/scan'); const f = p.getByLabel('Code', { exact: true }); await expect(f).toBeFocused();
-    await p.evaluate(() => (document.activeElement as HTMLElement).blur()); await gun(p, 'PKT-43'); await expect(f).toHaveValue('PKT-43'); await p.evaluate(() => (document.activeElement as HTMLElement).blur()); await p.getByRole('link', { name: 'Scan', exact: true }).first().click(); await expect(f).toBeFocused(); await none(p, /No camera here/);
+    await p.evaluate(() => (document.activeElement as HTMLElement).blur()); await gun(p, 'PKT-43'); await expect(f).toHaveValue('PKT-43'); await p.evaluate(() => (document.activeElement as HTMLElement).blur()); await p.getByRole('banner').getByRole('link', { name: 'Scan', exact: true }).click(); await expect(f).toBeFocused(); await none(p, /No camera here/);
   });
   test('make a batch: a laser box is not offered, the Rejection Box only as a confirmed trial run (0190)', async ({ page: p, baseURL }) => {
     await mockServer(p, baseURL!); await p.route('**/rest/v1/rpc/floor_pieces', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(picksWith(['PKT-2', 'PKT-21'])) }));
@@ -1126,5 +1177,111 @@ for (const theme of ['light', 'dark'] as const) test.describe(`trial-run rejects
     await openAs(p, 'supervisor', theme, '/laser?issue=ch62'); await text(p, '1 trial-run piece is REJECT: not listed here. An Admin or the Owner releases it on Hold pieces.');
     const find = p.getByRole('region', { name: 'Find pieces' }); await find.getByPlaceholder(/^Scan, or type/).fill(String(first[1])); await expect(find.getByText(/No available piece/)).toBeVisible(); await expect(find.getByText('Pick all 8 pcs')).toHaveCount(0);
     await fine(p, 'laser-issue-trial');
+  });
+});
+
+// 0210: the owner only looks
+for (const theme of ['light', 'dark'] as const) test(`the owner gets no admin forms or department transfer · ${theme}`, async ({ page: p, baseURL }) => {
+  await mockServer(p, baseURL!); await openAs(p, 'owner', theme, '/admin?tab=reasons');
+  await expect(p.getByRole('note', { name: 'Only to look at' })).toBeVisible(); await expect(p.getByRole('button', { name: '+ Add reason' })).toHaveCount(0);
+  await p.goto('/admin?tab=utilities'); await expect(p.getByRole('note', { name: 'Only to look at' })).toBeVisible(); await expect(p.getByRole('button', { name: '+ New reading form' })).toHaveCount(0);
+  await p.goto('/laser?tab=transfer'); await expect(p.getByRole('heading', { name: 'Department transfer' })).toHaveCount(0);
+});
+
+// 01-01-2027: the dock leaves while scrolling down and comes back; Escape closes a sheet and gives the focus back
+test('phone: the dock hides on scroll, and Escape closes the header menu', async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext(SIZES.phone); const p = await ctx.newPage();
+  await mockServer(p, baseURL!); await openAs(p, 'supervisor', 'light', '/stock');
+  const dock = p.getByRole('navigation', { name: 'Main' }).first(); await expect(dock).toBeInViewport();
+  await p.evaluate(() => { document.body.style.minHeight = '300vh'; }); await p.mouse.wheel(0, 900); await expect(dock).toHaveAttribute('data-dock-hidden', 'true'); await expect(dock).not.toBeInViewport();
+  await p.mouse.wheel(0, -300); await expect(dock).toBeInViewport();
+  const menu = p.getByRole('button', { name: /· Account$/ }); await menu.click(); const d = p.getByRole('dialog', { name: 'Sign out' }); await expect(d).toBeFocused();
+  await p.keyboard.press('Escape'); await expect(d).toHaveCount(0); await expect(menu).toBeFocused();
+  await ctx.close();
+});
+
+// "Send to Laser / Polish" for a whole vault box (0214): the server's list and totals, one PIN, never twice
+for (const theme of ['light', 'dark'] as const) test.describe(`send a whole box ${theme}`, () => {
+  test.use(SIZES.phone);
+  const pieces = [{ id: 'sb1', type: 'block', no: 'B22401', ct: 3.1, height: 2.4 }, { id: 'sb2', type: 'block', no: 'B22402', ct: 3.3, height: 2.6 }];
+  const plan = (more: object = {}) => ({ box_no: 'BOX-1', pieces, count: 2, chocolates: 0, blocks: 2, seeds: 0, ct: 6.4, about: false, blockers: [], running: [], on_batch: 0, sends: [], ...more });
+  const sent = (dest: 'laser' | 'polish') => [{ id: 'j1', box_no: 'BOX-1', dest, job_no: dest === 'laser' ? 'LJ/26-27/7' : 'PJ/26-27/7', pcs: 2, ct: 6.4, sent_at: new Date().toISOString(), by: 'Test Incharge', to: 'Test Laser', status: 'issued', pieces }];
+  const readable = async (p: Page) => { expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'wider than the screen').toBeLessThanOrEqual(0);
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]); };
+  for (const dest of ['laser', 'polish'] as const) test(`to ${dest}: box, count, total ct, one PIN, then it shows as sent`, async ({ page: p, baseURL }) => {
+    const Dest = dest === 'laser' ? 'Laser' : 'Polish';
+    await mockServer(p, baseURL!); await rpc(p, 'box_send_preview', plan()); await rpc(p, 'box_send_history', []);
+    await openAs(p, 'supervisor', theme, '/boxes?box=BOX-1'); await p.getByRole('button', { name: `Send to ${Dest}` }).click();
+    const s = p.getByRole('dialog', { name: `Send BOX-1 to ${Dest}` }); await expect(s).toContainText('2 blocks'); await expect(s).toContainText('6.40');
+    await s.getByLabel('Given to').selectOption({ index: 1 });
+    if (dest === 'laser') await s.getByRole('group', { name: 'Processes' }).getByRole('button', { name: 'Side DLC' }).click();
+    await readable(p); if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/box-send-${dest}-${theme}.png` });
+    await rpc(p, 'box_send_history', sent(dest));
+    await s.getByRole('button', { name: `Send 2 pcs to ${Dest} · PIN` }).click(); await typePin(p);
+    await expect.poll(() => lastSaved('vault.send')).toMatchObject({ dest, box_id: 'BOX-1', box_no: 'BOX-1', expect: ['sb1', 'sb2'], total_ct: 6.4, count: 2, confirm_running: false });
+    expect(SAVED.filter((x) => x.kind === 'vault.send'), 'one save').toHaveLength(1);
+    await expect(s).toHaveCount(0); await expect(p.locator(`[data-box-sent=${dest}]`)).toContainText(dest === 'laser' ? 'LJ/26-27/7' : 'PJ/26-27/7'); await expect(p.locator(`[data-box-sent=${dest}]`)).toContainText('by Test Incharge');
+  });
+  test('a second send and an empty box are a message, not a save', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'box_send_preview', plan({ pieces: [], count: 0, blocks: 0, ct: null, sends: sent('laser') })); await rpc(p, 'box_send_history', sent('laser'));
+    await openAs(p, 'admin', theme, '/boxes?box=BOX-1&send=laser'); const s = p.getByRole('dialog', { name: 'Send BOX-1 to Laser' });
+    await expect(s).toContainText('already sent to Laser as LJ/26-27/7'); await expect(s.getByRole('button', { name: /· PIN$/ })).toBeDisabled(); await readable(p);
+    await rpc(p, 'box_send_preview', plan({ pieces: [], count: 0, blocks: 0, ct: null })); await s.getByRole('button', { name: 'Close' }).click(); await p.getByRole('button', { name: 'Send to Polish' }).click();
+    const empty = p.getByRole('dialog', { name: 'Send BOX-1 to Polish' }); await expect(empty).toContainText('There is nothing in BOX-1 to send.'); await expect(empty.getByRole('button', { name: /· PIN$/ })).toBeDisabled();
+    expect(lastSaved('vault.send')).toBeUndefined();
+  });
+  test('two lots between cycles: a weight each, what stays is said, one save', async ({ page: p, baseURL }) => {
+    const lots = [{ key: 'l1', batch_id: 'l1', batch_no: 'P1098', pcs: 1, ct: 3.1, about: false }, { key: 'l2', batch_id: 'l2', batch_no: 'P1043', pcs: 1, ct: 3.3, about: true }];
+    await mockServer(p, baseURL!); await rpc(p, 'box_send_preview', plan({ lots, about: true, skipped: [{ no: 'B22409', why: 'out at the laser or polish already' }] })); await rpc(p, 'box_send_history', []);
+    await openAs(p, 'admin', theme, '/boxes?box=BOX-1&send=laser'); const s = p.getByRole('dialog', { name: 'Send BOX-1 to Laser' });
+    await expect(s.getByRole('status', { name: 'Not sent' })).toContainText('1 piece stays'); await s.getByLabel('Given to').selectOption({ index: 1 });
+    await s.getByRole('group', { name: 'Processes' }).getByRole('button', { name: 'Side DLC' }).click();
+    const boxes = s.getByRole('group', { name: 'Weight of each lot' }).getByRole('textbox'); await expect(boxes).toHaveCount(2); await expect(boxes.nth(1)).toHaveValue('');
+    const go = s.getByRole('button', { name: 'Send 2 pcs to Laser · PIN' }); await go.click(); await expect(s.getByRole('alert')).toContainText('Enter the weight of'); expect(lastSaved('vault.send')).toBeUndefined();
+    await boxes.nth(1).fill('3.25'); await readable(p); if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/box-send-lots-${theme}.png` });
+    await go.click(); await typePin(p);
+    await expect.poll(() => lastSaved('vault.send')).toMatchObject({ lot_ct: { l1: 3.1, l2: 3.25 }, total_ct: 6.35, count: 2, skipped_count: 1 });
+  });
+  test('a held piece stops the box; a growing run must be ticked', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'box_send_preview', plan({ blockers: [{ no: 'B22401', why: 'held' }] }));
+    await openAs(p, 'admin', theme, '/boxes?box=BOX-1&send=polish'); const s = p.getByRole('dialog', { name: 'Send BOX-1 to Polish' });
+    await expect(s.getByRole('alert')).toContainText('held'); await expect(s.getByRole('button', { name: /· PIN$/ })).toBeDisabled(); await readable(p);
+    await s.getByRole('button', { name: 'Close' }).click(); await rpc(p, 'box_send_preview', plan({ running: ['P1017'] })); await p.getByRole('button', { name: 'Send to Polish' }).click();
+    await s.getByLabel('Given to').selectOption({ index: 1 }); const go = s.getByRole('button', { name: /· PIN$/ }); await go.click(); await expect(s.getByRole('alert')).toContainText('Send anyway'); expect(lastSaved('vault.send')).toBeUndefined();
+    await s.getByRole('checkbox', { name: /Send anyway/ }).check(); await readable(p); await go.click(); await typePin(p);
+    await expect.poll(() => lastSaved('vault.send')).toMatchObject({ confirm_running: true, side: 'growth' });
+  });
+  for (const role of ['laser', 'owner'] as const) test(`${role} is not offered it, not even by the address`, async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await openAs(p, role, theme, '/boxes?box=BOX-1&send=laser');
+    await expect(role === 'laser' ? p.getByText('Only an Admin or a Shift Incharge opens the boxes.') : p.getByRole('tab', { name: 'Ledger (IN / OUT)' })).toBeVisible(); await expect(p.getByRole('button', { name: /^Send to (Laser|Polish)$/ })).toHaveCount(0); await expect(p.getByRole('dialog')).toHaveCount(0);
+  });
+  test('from a batch: the boxes that hold its pieces, each with the send', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await rpc(p, 'box_send_preview', plan()); await rpc(p, 'box_send_boxes', [{ id: 'BOX-1', box_no: 'BOX-1', name: 'Hold for Laser', role: 'hold_laser', pcs: 2 }]);
+    await openAs(p, 'admin', theme, '/batch?id=b6'); const s = p.getByRole('region', { name: 'In boxes' }); await expect(s).toContainText('2 pcs of this batch'); await s.scrollIntoViewIfNeeded(); await readable(p);
+    await s.getByRole('link', { name: 'Send BOX-1 to Polish' }).click(); await expect(p.getByRole('dialog', { name: 'Send BOX-1 to Polish' })).toContainText('6.40 ct');
+  });
+});
+
+// 0214: the next cycle in one tap, and a piece that is already in the run is said so, never "not available"
+for (const theme of ['light', 'dark'] as const) test.describe(`same pieces again ${theme}`, () => {
+  test.use(SIZES.phone);
+  const b6 = () => (FLOOR.batches as unknown as { id: string; cells: { piece_no: string }[] }[]).find((b) => b.id === 'b6')!;
+  test('one tap from the batch puts its pieces on the holder', async ({ page: p, baseURL }) => {
+    // a waiting batch with a finished cycle, as the app itself decides
+    const w = (FLOOR.batches as unknown as (Parameters<typeof canContinue>[0] & { id: string; continued?: unknown })[]).find((b) => canContinue(b) && !b.continued && (b.cells ?? []).length > 0 && (b.cells ?? []).every((c) => c.piece_id))!;
+    const n = w.cells!.length;
+    await mockServer(p, baseURL!); await openAs(p, 'admin', theme, `/batch?id=${w.id}`);
+    await p.getByRole('link', { name: new RegExp(`^Cycle \\d+: same pieces \\(${n}\\)$`) }).click();
+    await expect(p).toHaveURL(new RegExp(`continue=${w.id}`)); await expect(p.getByRole('textbox', { name: /^Piece \d+ .*height/i })).toHaveCount(n);
+    await none(p, /not available|is not free/i); expect(lastSaved('batch.next'), 'nothing saved before the PIN').toBeUndefined();
+  });
+  test('a piece of the run asked for again: already in this run', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/batch?id=b6');
+    await p.getByRole('button', { name: /^Empty place/ }).first().click(); const d = p.getByRole('dialog');
+    await d.getByRole('button', { name: 'Type / Search' }).click(); await d.getByRole('searchbox', { name: 'Search pieces' }).fill(b6().cells[0].piece_no);
+    await expect(d.getByRole('status').filter({ hasText: 'is already in this run: nothing to add' })).toBeVisible(); await expect(d.getByText('No available piece matches.')).toHaveCount(0);
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+    expect(lastSaved('batch.pieces')).toBeUndefined();
   });
 });

@@ -3,6 +3,22 @@
 /* calm type (owner 10-12-2026: "not bold, colourful or eye-catching; simple and easy"): one step lighter everywhere —
    bold reads as semibold, black as bold — so numbers and titles stand out by size and place, not by heavy ink */
 @theme { --font-weight-bold: 600; --font-weight-extrabold: 650; --font-weight-black: 700; }
+/* Text colours that failed WCAG AA (4.5:1) on white, the canvas or their own light tint are darker as WORDS in light mode only (PR 5B).
+   Only text-* reads these (--text-color-*): fills, borders and the dark palette keep the usual colour. Values: tokens.css. */
+@theme {
+  --text-color-slate-500: var(--tx-slate-500, var(--color-slate-500));
+  --text-color-amber-600: var(--tx-amber-600, var(--color-amber-600));
+  --text-color-amber-700: var(--tx-amber-700, var(--color-amber-700));
+  --text-color-emerald-600: var(--tx-emerald-600, var(--color-emerald-600));
+  --text-color-emerald-700: var(--tx-emerald-700, var(--color-emerald-700));
+  --text-color-sky-600: var(--tx-sky-600, var(--color-sky-600));
+  --text-color-violet-600: var(--tx-violet-600, var(--color-violet-600));
+  --text-color-rose-700: var(--tx-rose-700, var(--color-rose-700));
+  --text-color-red-600: var(--tx-red-600, var(--color-red-600));
+  --text-color-cyan-700: var(--tx-cyan-700, var(--color-cyan-700));
+  --text-color-orange-700: var(--tx-orange-700, var(--color-orange-700));
+  --text-color-green-700: var(--tx-green-700, var(--color-green-700));
+}
 html { -webkit-tap-highlight-color: transparent; }
 body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--color-slate-800); -webkit-font-smoothing: antialiased; letter-spacing: -0.005em; }
 input, select, button, textarea { font-size: 16px; } /* no zoom-on-focus on phones */
@@ -79,14 +95,6 @@ body { background: var(--app-bg); }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-/* Real refraction (owner 10-12-2026 "real liquid glass"): the backdrop bends at the curved edge through an SVG displacement
-   map. Only Chromium (Android) runs SVG filters in backdrop-filter, so AppShell sets html[data-refract] there;
-   iPhone Safari keeps the blur + rim above. Used only on the small floating pieces, so scrolling stays smooth. */
-html[data-refract] .lg-refract {
-  -webkit-backdrop-filter: url(#lg-refract) blur(8px) saturate(190%) brightness(1.06);
-  backdrop-filter: url(#lg-refract) blur(8px) saturate(190%) brightness(1.06);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.34));
-}
 /* flat bars (top bar, sidebar, filter row): same glass, no rim */
 .lg-bar {
   background: var(--l2);
@@ -94,8 +102,6 @@ html[data-refract] .lg-refract {
   box-shadow: inset 0 -0.5px 0 rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 /* the selection lens that slides between tabs */
-/* More circle when open: a soft lens inside the glass */
-.lg.lg-on { background: radial-gradient(120% 100% at 50% 0%, rgba(255,255,255,.9), rgba(241,245,249,.65)); }
 .lens {
   background: radial-gradient(120% 90% at 30% 0%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.55) 60%, rgba(241, 245, 249, 0.55));
   box-shadow: inset 0 1px 1px #fff, inset 0 -1px 2px rgba(17, 19, 23, 0.10), 0 0 0 0.5px rgba(17, 19, 23, 0.16), 0 4px 12px -4px rgba(17, 19, 23, 0.28);
@@ -107,6 +113,20 @@ html[data-refract] .lg-refract {
 @media (prefers-reduced-transparency: reduce) {
   .lg, .lg-bar { background: rgba(255, 255, 255, 0.97); }
 }
+/* The phone dock (owner 02-01-2027): true clear glass, never milky, so cards scrolling under it are seen bending behind it.
+   Colours are written out: the dark palette swaps white and black, which would turn a utility class around. */
+.dock {
+  background: rgba(255, 255, 255, 0.25);
+  -webkit-backdrop-filter: blur(12px) saturate(150%); backdrop-filter: blur(12px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(15, 23, 42, 0.08);
+}
+html[data-theme="dark"] .dock { background: rgba(23, 23, 23, 0.4); border-color: rgba(255, 255, 255, 0.15); }
+/* the open place: a quiet pill inside the glass */
+.dock .lens { background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.8), 0 0 0 0.5px rgba(17, 19, 23, 0.12); }
+html[data-theme="dark"] .dock .lens { background: rgba(255, 255, 255, 0.14); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .dock { background: rgba(255, 255, 255, 0.95); } html[data-theme="dark"] .dock { background: rgba(23, 23, 23, 0.95); } }
+@media (prefers-reduced-transparency: reduce) { .dock { background: rgba(255, 255, 255, 0.97); } html[data-theme="dark"] .dock { background: rgba(23, 23, 23, 0.97); } }
 /* sticky filter bars of long lists (owner 19-12-2026): a solid surface + a hairline, so scrolled cards never show through */
 .solid-bar { background: var(--app-bg); border-bottom: 1px solid var(--color-slate-200); }
 
@@ -198,9 +218,8 @@ html[data-theme="dark"] .lg {
   box-shadow: inset 0 0.5px 0 var(--rim), inset 0 0 0 0.5px var(--hairline), 0 12px 30px -10px rgba(0, 0, 0, 0.9);
 }
 html[data-theme="dark"] .lg::after { background: linear-gradient(135deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.04) 35%, rgba(255, 255, 255, 0.0) 60%, rgba(255, 255, 255, 0.14)); }
-html[data-theme="dark"][data-refract] .lg-refract { background: linear-gradient(180deg, rgba(32, 36, 43, 0.60), rgba(20, 23, 28, 0.52)); }
 html[data-theme="dark"] .lg-bar { background: var(--l2); box-shadow: inset 0 -0.5px 0 rgba(255, 255, 255, 0.1); }
-html[data-theme="dark"] .lens, html[data-theme="dark"] .lg.lg-on { background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25); }
+html[data-theme="dark"] .lens { background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25); }
 html[data-theme="dark"] .tab-bubble { background: #3a3a3c; box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.5); }
 /* buttons: see tokens.css */
 /* Designed for dark, not inverted: text on solid fills stays white, and solid fills keep their

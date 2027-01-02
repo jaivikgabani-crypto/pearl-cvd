@@ -10,14 +10,15 @@ import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { type AcidJob, type PolishJob, refreshPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
+import { isOwner } from '@/lib/desk';
 
 const ROLES = ['operator', 'supervisor', 'polish', 'admin'];   // Shift Incharge too (22-12-2026, 0149: station_guard and acid_boil allow it)
 
 export default function AcidBoil({ jobs, known, now }: { now: number; jobs: AcidJob[]; /** the jobs with their pieces, for the heading */ known: PolishJob[] }) {
-  const { person } = useSession(); const [sel, setSel] = useState<AcidJob | null>(null);
+  const { person, boot } = useSession(); const [sel, setSel] = useState<AcidJob | null>(null);
   const old = (j: AcidJob) => j.notes?.split(' · ').slice(1, 2)[0] || 'Polished pieces';   // back over 7 days ago: its pieces are not on this phone
   const of = known.find((x) => x.id === sel?.id); const [lot] = useLotTexts([of ? polishLot(of) : { pieces: [] }], sel ? old(sel) : undefined);
-  const may = !!person && ROLES.includes(person.role);
+  const may = !!person && ROLES.includes(person.role) && !isOwner(person, boot);
   if (!jobs.length) return null;
   return (
     <section aria-label="Acid boiling">
