@@ -62,7 +62,10 @@ async function pieceLabels(p: Page) {
     { no: 'B22401', barcode: null, code: 'B3462', weight: 1.35, length: 10.1, width: 9.8, height: 1.4, ...ran }, { no: 'S20140', barcode: null, code: 'S3684', weight: 0.21, length: 10, width: 10, height: 0.5, ...ran }]);
   await p.reload(); await roll(p, 'piece-labels', 2);
   const [block, seed] = await p.locator('.label').all();
-  for (const l of [block, seed]) { await expect(l.getByLabel('Code', { exact: true })).toContainText(/PE17.*OCT ?01/); await expect(l.getByLabel('Number', { exact: true })).toContainText('C2'); }
+  // the same label as a packet (02-01-2027): the dark word, the run and cycle, the numbers large
+  for (const l of [block, seed]) await expect(l).toContainText(/PE17.*OCT ?01.*C2/);
+  await expect(block).toHaveAttribute('data-lot', 'blocks'); await expect(block).toContainText('BLOCK'); await expect(block).toContainText('B3462'); await expect(block).toContainText('1.35 ct'); await expect(block).toContainText('1.40 mm');
+  await expect(seed).toHaveAttribute('data-lot', 'seeds'); await expect(seed).toContainText('SEED'); await expect(seed).toContainText('500 µm'); await expect(seed).toContainText('0.21 ct');
   await expect(block.locator('[data-qr]')).toHaveAttribute('data-qr', 'B3462'); await expect(seed.locator('[data-qr]')).toHaveAttribute('data-qr', 'S3684');
 }
 /** all labels of a box: a chocolate, and a packet of blocks */
@@ -135,10 +138,17 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     await expect(d.getByRole('button', { name: /^(Dark|Light) mode$/ })).toBeVisible(); await expect(d.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible(); await expect(d.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0); await expect(d.getByRole('link', { name: 'Scan', exact: true })).toHaveCount(0); } },
   // one search above the tabs, every form at once, a count each, nothing for an empty form; clearing brings the tabs back (owner 02-01-2027)
   { name: 'stock-search-all', role: 'supervisor', path: '/stock', act: async (p) => { const box = p.getByRole('searchbox', { name: 'Search', exact: true }); expect((await box.boundingBox())!.y).toBeLessThan((await p.getByRole('tab', { name: /^Packets/ }).boundingBox())!.y);
-    await box.fill('30'); const found = p.getByRole('region', { name: 'Search results' }); await expect(p.getByRole('tab', { name: /^Packets/ })).toHaveCount(0); await expect(found.getByRole('heading', { name: /^Packets · [1-9]/ })).toBeVisible(); await expect(found.getByRole('heading', { name: / · 0$/ })).toHaveCount(0);
+    await box.fill('30'); const found = p.getByRole('region', { name: 'Search results' }); await expect(p.getByRole('tab', { name: 'All', exact: true })).toHaveAttribute('aria-selected', 'true'); await expect(p.getByRole('tab', { name: /^Packets [1-9]/ })).toBeVisible(); await expect(found.getByRole('heading', { name: /^Packets · [1-9]/ })).toBeVisible(); await expect(found.getByRole('heading', { name: / · 0$/ })).toHaveCount(0);
     await box.fill('S2'); await expect(found.getByRole('heading', { name: /^Seeds · [1-9]/ })).toBeVisible();
     await box.fill('zzzz'); await expect(found.getByText(/Nothing found for/)).toBeVisible(); await expect(found.getByRole('heading')).toHaveCount(0);
     await box.fill(''); await expect(p.getByRole('tab', { name: /^Packets/ })).toBeVisible(); await box.fill('30'); await expect(found.getByRole('heading').first()).toBeVisible(); } },
+  // 02-01-2027: one search, the form chips and the Filters sheet
+  { name: 'stock-chips-search', role: 'supervisor', path: '/stock', act: async (p) => { await p.getByRole('searchbox', { name: 'Search', exact: true }).fill('30'); await p.getByRole('tab', { name: /^Blocks [1-9]/ }).click(); await expect(p.getByRole('tab', { name: /^Blocks/ })).toHaveAttribute('aria-selected', 'true'); await expect(p.getByRole('region', { name: 'Search results' })).toBeHidden(); await text(p, / found/); await expect(p.getByRole('button', { name: /^Filters/ })).toBeVisible(); } },
+  { name: 'stock-all', role: 'supervisor', path: '/stock', act: async (p) => { await p.getByRole('tab', { name: 'All', exact: true }).click(); const all = p.getByRole('region', { name: 'Search results' }); for (const h of [/^Packets · [1-9]/, /^Blocks · [1-9]/]) await expect(all.getByRole('heading', { name: h })).toBeVisible(); await expect(all.getByText(/Searching every form|Nothing found/)).toHaveCount(0); } },
+  { name: 'stock-filters', role: 'supervisor', path: '/stock', act: async (p) => { await p.getByRole('tab', { name: /^Blocks/ }).click(); await p.getByRole('button', { name: /^Filters/ }).click(); const d = p.getByRole('dialog', { name: 'Filters' });
+    await expect(d.getByLabel('Box').locator('option')).toContainText(['All boxes', 'BOX-1', 'No box']); await expect(d.getByLabel('Machine').locator('option')).toHaveCount(31); for (const n of ['Idle over 60 days', 'No weight', 'Newest', 'Weight', 'Height', 'Run']) await expect(d.getByRole('button', { name: n, exact: true }).first()).toBeVisible();
+    await d.getByRole('button', { name: 'No weight' }).click(); await d.getByRole('group', { name: 'Sort' }).getByRole('button', { name: 'Height' }).click(); await d.getByRole('button', { name: /^Show \d+ results?$/ }).click(); await expect(d).toHaveCount(0);
+    await expect(p.getByRole('button', { name: 'Filters (2)' })).toBeVisible(); await p.getByRole('button', { name: 'Remove filter No weight' }).click(); await expect(p.getByRole('button', { name: 'Filters (1)' })).toBeVisible(); } },
   // gas refill (0182): a row added by mistake is removed; C/Amount starts at the usual one and can be changed; the totals follow
   { name: 'cylinder-send', role: 'admin', path: '/cylinders?send', act: async (p) => { await p.getByLabel('Cylinder 1').selectOption('ct-ch4'); await expect(p.getByLabel('C/Amount 1')).toHaveValue('15000'); await p.getByLabel('Quantity 1').fill('2');
     await p.getByRole('button', { name: '+ Another cylinder type' }).click(); await p.getByLabel('Cylinder 2').selectOption('ct-o2'); await expect(p.getByLabel('C/Amount 2')).toHaveValue('');
@@ -687,6 +697,17 @@ test.describe('sends', () => {
       await b.getByRole('button', { name: 'Accept +11 · PIN' }).click(); await pin(p);
       await expect.poll(() => lastSaved('handover.confirm')).toMatchObject({ id: 'pj8' });
     } finally { POLISH.open.pop(); HANDS.pending.pop(); }
+  });
+  for (const theme of ['light', 'dark'] as const) test(`polish: a lot waiting for approval cannot be received, then turns ready by itself (${theme}) @dark-mode`, async ({ page: p, baseURL }) => {
+    const gate = { ...HANDS.pending[0], mine: false, to_me: false, to: 'Deenanath' };
+    await mockServer(p, baseURL!); await rpc(p, 'my_handovers', { me: 'p-polish', people: [], pending: [gate] }); await openAs(p, 'polish', theme, '/polish');
+    const inc = p.getByRole('region', { name: 'Incoming — confirm receipt' });
+    await expect(inc).toContainText('Pending approval from Deenanath / Shift In-Charge'); await expect(inc.getByRole('button', { name: 'Receive', exact: true })).toBeDisabled();
+    await expect(inc.getByRole('button', { name: /^Accept with PIN/ })).toHaveCount(0);
+    // approved on the Shift Incharge's phone: asked again every 10 s, no reload
+    await rpc(p, 'my_handovers', { me: 'p-polish', people: [], pending: [{ ...HANDS.pending.find((h) => h.id === 'hp6')!, mine: true, to_me: true }] });
+    await expect(inc).toContainText('Ready to receive', { timeout: 20_000 }); await expect(inc.getByRole('button', { name: /^Accept with PIN/ })).toBeEnabled();
+    await expect(inc).not.toContainText('Pending approval');
   });
   test('polish: a Shift Incharge takes wave 2 off', async ({ page: p, baseURL }) => {
     await open(p, 'supervisor', '/polish?job=pj1', baseURL!); await p.getByRole('button', { name: /^Take off wave 2/ }).click(); await p.getByLabel('Cancel reason').fill('wrong pieces'); await p.getByRole('button', { name: /^Take off wave 2 · PIN/ }).click(); await pin(p);

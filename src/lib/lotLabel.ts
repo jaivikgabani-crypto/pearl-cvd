@@ -30,3 +30,13 @@ export function packetLot(b: Box, from: string | null) {
   return { kind, lots, held: !!tag, lead: tag ?? (b.in_box_no ? boxTitle(knownBox(b.in_box_no)) : null), stats: lotStats(kind, { pcs: all.length, blocks, seeds }, mean(main.map((i) => i.height)), w.ct == null ? null : Number(w.ct), w.about),
     spec: tag ? date ?? '' : [date, sizes.length ? `${sizes.length > 2 ? `${sizes.length} sizes` : sizes.join(', ')}${sizes.length > 2 ? '' : ' mm'}` : null, from ? `From ${from}` : null].filter(Boolean).join(' · ') };
 }
+
+/** one piece on /labels, on the same label as a packet (02-01-2027). `code` = its Pearl Exim code; `cycle` is said when the code does not */
+export function pieceLot(it: { no: string; pcs?: number | null; weight?: number | string | null; height?: number | string | null; length?: number | string | null; width?: number | string | null; color?: string | null; packet?: string | null; tag?: string | null }, code: string, cycle: number | null) {
+  const n = (v: unknown) => (Number(v) > 0 ? Number(v) : null);
+  const kind: LotKind = /^CH_/i.test(it.no) ? 'chocolate' : /^S/i.test(it.no) ? 'seeds' : 'blocks';
+  const size = sizeText(n(it.length), n(it.width)); const colour = it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null;
+  const run = runWords(code);
+  return { kind, run: cycle != null && !/\bC\d/.test(run) ? `${run} · C${cycle}` : run, stats: lotStats(kind, { pcs: kind === 'chocolate' ? it.pcs ?? null : 1 }, n(it.height), n(it.weight)),
+    lead: it.tag ?? null, spec: [it.packet, size ? `${size} mm` : null, colour].filter(Boolean).join(' · ') };
+}

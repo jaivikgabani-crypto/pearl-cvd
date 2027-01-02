@@ -2,6 +2,9 @@
 import { useEffect, useState } from 'react';
 import Qr, { LABEL_QUIET_MM } from '@/components/Qr';
 import FitColumn from '@/components/labels/FitColumn';
+import { LotLabel } from '@/components/labels/LotLabel';
+import { pieceLot } from '@/lib/lotLabel';
+import { type Facts, weightNow } from '@/lib/pieceFacts';
 import { labelInfo } from '@/lib/holdTags';
 import { dimsText, type LabelItem, qrPayload, readLabels } from '@/lib/labels';
 import { supabase } from '@/lib/supabase';
@@ -34,6 +37,24 @@ export default function Labels() {
     }, () => { if (live) setCheck('failed'); });
     return () => { live = false; };
   }, [queued, again]);
+  // a piece with no weight of its own shows the last polished one, else the first (0216)
+  const [fell, setFell] = useState<Record<string, number>>({});
+  useEffect(() => {
+    const bare = items.filter((i) => !(Number(i.weight) > 0) && !(i.no in fell) && /^[BS]/i.test(i.no)); if (!bare.length) return;
+    let live = true;
+    void (async () => {
+      const sb = supabase(); const found: Record<string, number> = {};
+      for (const [type, table, col] of [['block', 'blocks', 'block_no'], ['seed', 'seeds', 'seed_no']] as const) {
+        const nos = bare.filter((i) => (type === 'seed') === /^S/i.test(i.no)).map((i) => i.no); if (!nos.length) continue;
+        const { data } = await sb.from(table).select(`id, ${col}`).in(col, nos);
+        await Promise.all(((data ?? []) as unknown as Record<string, string>[]).map(async (r) => {
+          const { data: f } = await sb.rpc('piece_facts', { p_type: type, p_id: r.id }); const w = f ? weightNow(f as Facts) : null; if (w) found[r[col]] = w.ct;
+        }));
+      }
+      if (live && Object.keys(found).length) setFell((x) => ({ ...x, ...found }));
+    })();
+    return () => { live = false; };
+  }, [items]);   // eslint-disable-line react-hooks/exhaustive-deps -- asked once per list
   useEffect(() => {
     // machine number on every label, block / seed / chocolate, as a badge by the number (owner 09-12-2026)
     const put = (list: LabelItem[]) => {
@@ -85,9 +106,10 @@ export default function Labels() {
     <main className="mx-auto w-full max-w-5xl px-4 pb-6 pt-4">
       <style>{`@media print {
         header, nav, .no-print { display: none !important }
+        .label, .label * { print-color-adjust: exact; -webkit-print-color-adjust: exact }
         html, body { margin: 0 !important; padding: 0 !important; height: auto !important; background: #fff !important }
         .min-h-dvh { min-height: 0 !important } main { padding: 0 !important; margin: 0 !important }
-        .label { border: none !important; border-radius: 0 !important; margin: 0 !important; box-shadow: none !important; background: #fff !important; color: #000 !important }
+        .label { border: none !important; border-radius: 0 !important; margin: 0 !important; box-shadow: none !important; color: #000 !important } .label:not([data-lot]) { background: #fff !important }
         .label .ink { background: #000 !important; color: #fff !important }
         ${size === 'brother'
           ? '@page { size: 62mm 28.9mm; margin: 0 } .sheet { display: block !important } .label { width: 62mm !important; height: 28.5mm !important; overflow: hidden !important; break-inside: avoid; page-break-inside: avoid; break-after: page; page-break-after: always } .label:last-child { break-after: auto; page-break-after: auto }'
@@ -97,7 +119,7 @@ export default function Labels() {
       }`}</style>
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-2xl font-bold tracking-tight">Labels <span className="text-slate-500">{items.length}</span></h1>
-        <select className="h-12 rounded-xl border border-slate-300 px-3" value={size} onChange={(e) => setSize(e.target.value as Size)} aria-label="Label size">
+        <select className="h-12 rounded-xl border border-slate-300 px-3" value={size} onChange={(e) => { setUnfit([]); setSize(e.target.value as Size); }} aria-label="Label size">
           <option value="brother">Brother 62 × 28.9 mm</option><option value="thermal">Thermal 50 × 30 mm</option><option value="a4">A4 sheet, 3 across</option></select>
         <span className="hidden text-xs text-slate-500 sm:inline">Print dialog: paper {size === 'brother' ? '62 × 28.9' : '50 × 30'} mm · margins None · scale 100%</span>
         <button onClick={() => void printDoc(size === 'brother' ? { name: `Labels ${items.length}`, w: 62, h: 28.9, pages: '.label:not(.no-print)' } : size === 'thermal' ? { name: `Labels ${items.length}`, w: 50, h: 30, pages: '.label:not(.no-print)' } : { name: `Labels ${items.length}`, w: 210, h: 297, margin: 8, pages: '.sheet' })} disabled={!items.length || !named || check !== 'ok' || unfit.length >= items.length} className="h-12 rounded-xl btn-liquid px-5 font-semibold disabled:opacity-40">Print</button>
@@ -110,8 +132,14 @@ export default function Labels() {
       {check === 'wait' && items.length > 0 && <p className="no-print mb-3 text-sm text-slate-600" role="status">Checking OK / REJECT…</p>}
       {unfit.length > 0 && <p role="alert" className="no-print mb-3 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">Too much to fit on the label, not printed: {unfit.map((i) => items[i] && name(items[i].no).code).join(', ')}</p>}
       {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}
-      <div className="sheet grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet || it.tag); const bro = size === 'brother'; const pe = name(it.no, { machine: it.machine, run: it.run, size: it.length }); const long = pe.code.length > 14; const two = pairLines(pe.code); const r = ran({ no: it.no, machine: it.machine, run: it.run }); const loose = !r && !(it.run || it.machine); const cycle = r?.cycle && !/\bC\d/.test(pe.code) ? r.cycle : null; const words = two ? [`${/^[A-Z]+ · /.exec(pe.code)?.[0] ?? ''}${two.machines}`, two.run] : pe.code.split(' · '); return (
+      <div className={`sheet ${size === 'brother' ? 'flex flex-wrap justify-center gap-3' : 'grid grid-cols-2 gap-3 sm:grid-cols-3'}`}>
+        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet || it.tag); const bro = size === 'brother'; const pe = name(it.no, { machine: it.machine, run: it.run, size: it.length }); const long = pe.code.length > 14; const two = pairLines(pe.code); const r = ran({ no: it.no, machine: it.machine, run: it.run }); const loose = !r && !(it.run || it.machine); const cycle = r?.cycle && !/\bC\d/.test(pe.code) ? r.cycle : null; const words = two ? [`${/^[A-Z]+ · /.exec(pe.code)?.[0] ?? ''}${two.machines}`, two.run] : pe.code.split(' · ');
+          if (bro) {
+            const lot = pieceLot({ ...it, weight: Number(it.weight) > 0 ? it.weight : fell[it.no] }, pe.serial ? pe.code : it.code ?? pe.code, cycle);
+            // the number it is saved under (and that the QR holds) stays small, as on the packet label
+            return <LotLabel key={i} one kind={lot.kind} qr={qrPayload(it)} caption={it.code ?? it.no} run={lot.run} own={it.code && /^[SB]\d/.test(it.code) ? it.code : it.no} stats={lot.stats} lead={lot.lead} spec={loose ? ['Loose stock', lot.spec].filter(Boolean).join(' · ') : lot.spec} />;
+          }
+          return (
           <div key={i} data-unfit={unfit.includes(i) || undefined} className={`label flex ${unfit.includes(i) ? 'no-print ring-2 ring-red-600' : ''} ${bro ? 'h-[28.9mm] w-[62mm] gap-[2mm] px-[2mm]' : 'h-[30mm] w-[50mm] gap-[1.5mm] px-[1.5mm]'} items-center overflow-hidden rounded border border-slate-300 bg-white`}>
             <Qr value={qrPayload(it)} mm={bro ? 24 : 26} quiet={LABEL_QUIET_MM} />
             <FitColumn onFit={fitted(i)}>

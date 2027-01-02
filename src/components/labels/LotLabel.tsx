@@ -21,10 +21,11 @@ const Hatch = () => <svg viewBox="0 0 58 1.5" className="block h-[1.5mm] w-[58mm
 const PAPER = 'label mx-auto box-border h-[28.9mm] w-[62mm] overflow-hidden bg-[#fff] px-[2mm] py-[3.4mm] font-sans leading-none text-[#000] [&_span]:whitespace-nowrap';
 
 export interface LotLabelProps { kind: LotKind; qr: string; /** under the QR, one line */ caption: string; /** PE12 · TR01 · C1, or "3 batches" */ run: string; /** its own number: CH_1101, PKT-21, or the batch number until the packet exists */ own?: string | null;
-  /** a held lot (0204): "Reason: crack, thin" on the bottom line, in place of the remark */ reason?: string | null; stats: Stat[]; /** the second line; `lead` first and heavier (OK · OK Box) */ spec: string; lead?: string | null; /** the planned laser work, on a label printed at the end of a cycle */ plan?: { word: string; on: boolean }[]; /** the last line, before the remark */ foot?: ReactNode; remark?: string | null }
+  /** a held lot (0204): "Reason: crack, thin" on the bottom line, in place of the remark */ reason?: string | null; stats: Stat[]; /** one piece's own label (/labels): BLOCK / SEED, not the packet's plural */ one?: boolean; /** the second line; `lead` first and heavier (OK · OK Box) */ spec: string; lead?: string | null; /** the planned laser work, on a label printed at the end of a cycle */ plan?: { word: string; on: boolean }[]; /** the last line, before the remark */ foot?: ReactNode; remark?: string | null }
 
 /** calm on purpose (owner 26-12-2026): one rule under the head, then rows with air between them; no boxes, no dividers, no small words over the numbers */
-export function LotLabel({ kind, qr, caption, run, own, stats, spec, lead, plan, foot, remark, reason }: LotLabelProps) {
+export function LotLabel({ kind, qr, caption, run, own, stats, spec, lead, plan, foot, remark, reason, one }: LotLabelProps) {
+  const word = one && (kind === 'blocks' || kind === 'seeds') ? WORD[kind].slice(0, -1) : WORD[kind];
   const choc = kind === 'chocolate', seeds = kind === 'seeds'; const pair = pairLines(run);
   // a held packet ends on "REJECT · 31/12/26" (owner 31-12-2026), its reason above that
   const held = lead === 'OK' || lead === 'REJECT';
@@ -33,9 +34,9 @@ export function LotLabel({ kind, qr, caption, run, own, stats, spec, lead, plan,
     <div className={`${PAPER} flex flex-col`} data-lot={kind}>
       {seeds && <Hatch />}
       <div className={`flex shrink-0 items-center gap-[1.4mm] ${choc ? 'h-[4.8mm] bg-[#000] px-[1.2mm] text-[#fff]' : seeds ? 'mt-[0.5mm] h-[3.8mm]' : 'h-[4.9mm] border-b-[0.7mm] border-[#000] pb-[0.6mm]'}`}>
-        {choc ? <span className="shrink-0 text-[5.6pt] font-black tracking-[0.06em]">{WORD[kind]}</span>
+        {choc ? <span className="shrink-0 text-[5.6pt] font-black tracking-[0.06em]">{word}</span>
           : <span className={`flex h-[3.5mm] shrink-0 items-center gap-[0.8mm] bg-[#000] font-black tracking-[0.04em] text-[#fff] ${seeds ? 'rounded-full px-[1.6mm]' : 'px-[1.1mm]'} ${kind === 'mixed' ? 'text-[5pt]' : 'text-[6.2pt]'}`}>
-            <span aria-hidden className={`inline-block h-[1.5mm] w-[1.5mm] bg-[#fff] ${seeds ? 'mr-[0.4mm] rotate-45' : ''}`} />{WORD[kind]}</span>}
+            <span aria-hidden className={`inline-block h-[1.5mm] w-[1.5mm] bg-[#fff] ${seeds ? 'mr-[0.4mm] rotate-45' : ''}`} />{word}</span>}
         <div className="min-w-0 flex-1"><Fit text={pair?.machines ?? run} max={10} min={5} className="font-black" /></div>
         {own && (choc ? <span className="shrink-0 rounded-full bg-[#fff] px-[1.4mm] py-[0.5mm] text-[7.4pt] font-black text-[#000]">{own}</span> : <span className="shrink-0 text-[8.6pt] font-black">{own}</span>)}
       </div>
