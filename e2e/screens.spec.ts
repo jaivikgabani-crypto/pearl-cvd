@@ -1033,6 +1033,23 @@ for (const [size, use] of Object.entries(SIZES)) test.describe(`${size} recipe`,
   });
 });
 
+// heard from the PLC (passive capture): floor staff see the gas inlet pressures, out of limits in red, and the set pressures
+for (const theme of ['light', 'dark'] as const) test.describe(`telemetry plc ${theme}`, () => {
+  test.use(SIZES.phone);
+  test('inlet pressures and set points on the machine card', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!);
+    await p.route('**/rest/v1/rpc/telemetry_live', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify([{ machine_id: FLOOR.machines[0].id, code: 'PE01', sample_at: new Date().toISOString(), received_at: new Date().toISOString(), alarms_now: [], temperature_c: 982, fp_w: 7308, rp_w: 360, pres_chamber_torr: 95, pres_plenum_torr: 40,
+        water: { pres_chamber_sp: 95, pres_plenum_sp: 40, h2_inlet_psia: 38.75, ch4_inlet_psia: 204, n2_inlet_psia: 48.75, co2_inlet_psia: 51.5, ar_inlet_psia: 70 } }]) }));
+    await openAs(p, 'operator', theme, '/machine?code=PE01'); const c = p.getByRole('region', { name: 'Live telemetry' });
+    await expect(c.getByText('Set 95 · Plenum set 40')).toBeVisible();
+    const inlet = c.getByRole('list', { name: 'Gas inlet pressures' }); await expect(inlet).toContainText('CH4204 HI'); await expect(inlet.getByRole('listitem')).toHaveCount(5);
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/telemetry-plc-${theme}.png`, fullPage: true });
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+  });
+});
+
 // the gun on a computer (27-12-2026): the first pull lands in the field without a click, and one scan is one packet
 test.describe('barcode gun', () => {
   test.use(SIZES.desktop);
